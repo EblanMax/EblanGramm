@@ -70,7 +70,8 @@ jobs:
           python3 build-system/Make/ImportCertificates.py --path codesigning/certs
 
       - name: Restore Bazel cache
-        uses: actions/cache@v4
+        id: bazel-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/telegram-bazel-cache
           key: bazel-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-${{ github.run_id }}
@@ -90,9 +91,26 @@ jobs:
             --codesigningInformationPath=codesigning \
             --configuration=release_arm64 \
             --buildNumber="$BUILD_NUMBER"
+          set +x
+          echo "=== likely output locations ==="
+          ls -la bazel-bin/Telegram/ 2>&1 | head -40 || true
+          find -L bazel-bin/Telegram -maxdepth 1 -name '*.ipa' 2>&1 || true
+          find -L bazel-out -maxdepth 6 -name 'Telegram.ipa' 2>&1 | head || true
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
-          find bazel-out -name Telegram.ipa -exec cp {} "$GITHUB_WORKSPACE/artifacts/EblanGramm-fakesigned.ipa" \; -quit
+          IPA=""
+          for c in bazel-bin/Telegram/Telegram.ipa; do [ -f "$c" ] && IPA="$c" && break; done
+          [ -z "$IPA" ] && IPA=$(find -L bazel-out -maxdepth 6 -name 'Telegram.ipa' | head -1)
+          if [ -z "$IPA" ]; then echo "IPA not found"; exit 1; fi
+          echo "using $IPA"
+          cp -L "$IPA" "$GITHUB_WORKSPACE/artifacts/EblanGramm-fakesigned.ipa"
           ls -la "$GITHUB_WORKSPACE/artifacts"
+
+      - name: Save Bazel cache
+        if: always() && steps.bazel-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/telegram-bazel-cache
+          key: bazel-${{ hashFiles('versions.json', 'MODULE.bazel.lock') }}-${{ github.run_id }}
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
