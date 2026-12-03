@@ -2,7 +2,7 @@
 """Generate fake (self-signed) provisioning profiles for Telegram, Share and NotificationService
 for an arbitrary bundle id, based on build-system/fake-codesigning. The resulting IPA is only
 meant to be re-signed elsewhere; nothing here is a real Apple profile."""
-import os, plistlib, subprocess, sys, tempfile
+import datetime, os, plistlib, subprocess, sys, tempfile
 
 src_dir, out_dir, team_id, bundle_id = sys.argv[1:5]
 p12 = os.path.join(src_dir, 'certs', 'SelfSigned.p12')
@@ -40,6 +40,9 @@ for name, suffix in targets.items():
         'keychain-access-groups': [team_id + '.*'],
     }
     prof['Entitlements'] = ent
+    # the stock fake profiles have expired; rules_apple refuses expired profiles
+    prof['CreationDate'] = datetime.datetime(2026, 1, 1)
+    prof['ExpirationDate'] = datetime.datetime(2046, 1, 1)
     prof['Name'] = 'EblanGramm ' + name
     prof['AppIDName'] = 'EblanGramm ' + name
     prof['TeamIdentifier'] = [team_id]
