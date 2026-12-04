@@ -35,7 +35,7 @@ enum EblanGrokSettings {
     
     static func apiKey() -> String? {
         var query = baseQuery()
-        query[kSecReturnData as String] = kCFBooleanTrue
+        query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
