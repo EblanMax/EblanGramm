@@ -3,20 +3,39 @@ import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
 import TelegramCore
+import AccountContext
+import SwiftSignalKit
 
 /// EblanGramm: a plain UIKit settings screen (ghost mode, keep deleted messages, local profile overrides).
 final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, PHPickerViewControllerDelegate {
+    private let context: AccountContext?
     private let ghostSwitch = UISwitch()
     private let keepDeletedSwitch = UISwitch()
+    private let saveProtectedSwitch = UISwitch()
     private let levelField = UITextField()
     private let starsField = UITextField()
     private let tonField = UITextField()
+    private let fragmentField = UITextField()
     private let statusLabel = UILabel()
     private let premiumSwitch = UISwitch()
     private let backgroundAlphaSlider = UISlider()
     private var pickerPurpose: EblanPickerPurpose = .profileBackground
+    private var disposable: Disposable?
     
-    static func present() {
+    init(context: AccountContext?) {
+        self.context = context
+        super.init(nibName: nil, bundle: nil)
+    }
+    
+    required init?(coder: NSCoder) {
+        return nil
+    }
+    
+    deinit {
+        self.disposable?.dispose()
+    }
+    
+    static func present(context: AccountContext? = nil) {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let windows = scenes.flatMap { $0.windows }
         guard let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first else {
@@ -26,7 +45,7 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
         while let presented = top?.presentedViewController {
             top = presented
         }
-        let navigationController = UINavigationController(rootViewController: EblanSettingsViewController())
+        let navigationController = UINavigationController(rootViewController: EblanSettingsViewController(context: context))
         top?.present(navigationController, animated: true, completion: nil)
     }
     
@@ -69,6 +88,10 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
         self.keepDeletedSwitch.addTarget(self, action: #selector(self.keepDeletedChanged), for: .valueChanged)
         stack.addArrangedSubview(self.makeSwitchRow(title: "Сохранять удалённые сообщения", subtitle: "Показывать их с пометкой «удалено»", control: self.keepDeletedSwitch))
         
+        self.saveProtectedSwitch.isOn = EblanFeatures.saveProtectedMedia
+        self.saveProtectedSwitch.addTarget(self, action: #selector(self.saveProtectedChanged), for: .valueChanged)
+        stack.addArrangedSubview(self.makeSwitchRow(title: "Сохранять из запрещённых чатов", subtitle: "Каналы и группы с запретом копирования: Save / Share / Copy. Не трогает самоуничтожающиеся фото.", control: self.saveProtectedSwitch))
+        
         let header = UILabel()
         header.text = "Мой профиль (только на этом устройстве)"
         header.font = UIFont.preferredFont(forTextStyle: .footnote)
@@ -95,8 +118,14 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
         let lastTitle = EblanFeatures.lastOpenedPeerTitle ?? "—"
         
         stack.addArrangedSubview(self.makeHeader("Подарки (видны только мне)"))
-        stack.addArrangedSubview(self.makeButton(title: "Подарить подарок себе", action: #selector(self.giftSelfPressed)))
-        stack.addArrangedSubview(self.makeButton(title: "Подарить последнему открытому профилю: \(lastTitle)", action: #selector(self.giftLastPressed)))
+        stack.addArrangedSubview(self.makeButton(title: "Подарить emoji-подарок себе", action: #selector(self.giftSelfPressed)))
+        stack.addArrangedSubview(self.makeButton(title: "Подарить emoji последнему профилю: \(lastTitle)", action: #selector(self.giftLastPressed)))
+        self.configure(field: self.fragmentField, placeholder: "Ссылка Fragment / slug подарка", keyboard: .URL, value: nil)
+        self.fragmentField.autocapitalizationType = .none
+        self.fragmentField.autocorrectionType = .no
+        stack.addArrangedSubview(self.fragmentField)
+        stack.addArrangedSubview(self.makeButton(title: "Выдать Fragment-подарок себе", action: #selector(self.fragmentSelfPressed)))
+        stack.addArrangedSubview(self.makeButton(title: "Выдать Fragment последнему: \(lastTitle)", action: #selector(self.fragmentLastPressed)))
         stack.addArrangedSubview(self.makeButton(title: "Убрать мои подарки", action: #selector(self.clearSelfGiftsPressed)))
         stack.addArrangedSubview(self.makeButton(title: "Убрать подарки у: \(lastTitle)", action: #selector(self.clearLastGiftsPressed)))
         
@@ -149,20 +178,21 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
     
     // MARK: Gifts
     
+    @objc private func saveProtectedChanged() {
+        EblanFeatures.saveProtectedMedia = self.saveProtectedSwitch.isOn
+        self.statusLabel.text = "Сохранено. Переоткрой галерею/чат, если кнопки не появились сразу."
+    }
+    
     private func chooseGift(for peerId: Int64?, name: String) {
         guard let peerId = peerId else {
             self.statusLabel.text = "Сначала открой нужный профиль, потом вернись сюда."
             return
         }
-        let alert = UIAlertController(title: "Подарок для: \(name)", message: "Видно только тебе", preferredStyle: .alert)
+        let alert = UIAlertController(title: "Подарок для: \(name)", message: "Видно только тебе. Fragment-подарки попадают в сетку профиля.", preferredStyle: .alert)
         for emoji in EblanFeatures.availableGiftEmoji {
             alert.addAction(UIAlertAction(title: emoji, style: .default, handler: { [weak self] _ in
-                var gifts = EblanFeatures.gifts(peerId: peerId)
-                gifts.append(emoji)
-                if gifts.count > 50 {
-                    gifts.removeFirst(gifts.count - 50)
-                }
-                EblanFeatures.setGifts(peerId: peerId, gifts)
+                let gift = EblanLocalGift(id: UUID().uuidString, emoji: emoji, title: emoji, slug: nil, fragmentUrl: nil, uniqueGiftData: nil, createdAt: Int32(Date().timeIntervalSince1970))
+                EblanLocalGifts.add(gift, peerId: peerId)
                 self?.statusLabel.text = "Подарено \(emoji) → \(name). Открой профиль заново."
             }))
         }
@@ -180,16 +210,60 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
     
     @objc private func clearSelfGiftsPressed() {
         if let peerId = EblanFeatures.ownPeerId {
-            EblanFeatures.setGifts(peerId: peerId, [])
+            EblanLocalGifts.clear(peerId: peerId)
         }
-        self.statusLabel.text = "Мои подарки убраны."
+        self.statusLabel.text = "Мои подарки убраны. Переоткрой профиль."
     }
     
     @objc private func clearLastGiftsPressed() {
         if let peerId = EblanFeatures.lastOpenedPeerId {
-            EblanFeatures.setGifts(peerId: peerId, [])
+            EblanLocalGifts.clear(peerId: peerId)
         }
-        self.statusLabel.text = "Подарки убраны."
+        self.statusLabel.text = "Подарки убраны. Переоткрой профиль."
+    }
+    
+    @objc private func fragmentSelfPressed() {
+        self.giveFragmentGift(peerId: EblanFeatures.ownPeerId, name: "я")
+    }
+    
+    @objc private func fragmentLastPressed() {
+        self.giveFragmentGift(peerId: EblanFeatures.lastOpenedPeerId, name: EblanFeatures.lastOpenedPeerTitle ?? "профиль")
+    }
+    
+    private func giveFragmentGift(peerId: Int64?, name: String) {
+        guard let peerId = peerId else {
+            self.statusLabel.text = "Сначала открой нужный профиль."
+            return
+        }
+        guard let slug = EblanLocalGifts.parseFragmentSlug(self.fragmentField.text ?? "") else {
+            self.statusLabel.text = "Вставь ссылку fragment.com/gift/… или t.me/nft/… или slug."
+            return
+        }
+        guard let context = self.context else {
+            // Offline fallback: store slug/title without sticker file
+            let gift = EblanLocalGift(id: UUID().uuidString, emoji: "🎁", title: slug, slug: slug, fragmentUrl: self.fragmentField.text, uniqueGiftData: nil, createdAt: Int32(Date().timeIntervalSince1970))
+            EblanLocalGifts.add(gift, peerId: peerId)
+            self.statusLabel.text = "Сохранён slug \(slug) → \(name) (без анимации, нет контекста аккаунта)."
+            return
+        }
+        self.statusLabel.text = "Загружаю подарок \(slug)…"
+        self.disposable?.dispose()
+        self.disposable = (context.engine.payments.getUniqueStarGift(slug: slug)
+        |> map { Optional($0) }
+        |> `catch` { _ in .single(nil) }
+        |> deliverOnMainQueue).start(next: { [weak self] unique in
+            guard let self = self else { return }
+            if let unique = unique {
+                let data = try? JSONEncoder().encode(unique)
+                let gift = EblanLocalGift(id: UUID().uuidString, emoji: "🎁", title: "\(unique.title) #\(unique.number)", slug: unique.slug.isEmpty ? slug : unique.slug, fragmentUrl: self.fragmentField.text, uniqueGiftData: data, createdAt: Int32(Date().timeIntervalSince1970))
+                EblanLocalGifts.add(gift, peerId: peerId)
+                self.statusLabel.text = "Подарок \(gift.title) → \(name). Открой вкладку «Подарки» на профиле."
+            } else {
+                let gift = EblanLocalGift(id: UUID().uuidString, emoji: "🎁", title: slug, slug: slug, fragmentUrl: self.fragmentField.text, uniqueGiftData: nil, createdAt: Int32(Date().timeIntervalSince1970))
+                EblanLocalGifts.add(gift, peerId: peerId)
+                self.statusLabel.text = "Не удалось скачать с сервера. Сохранён slug \(slug) как карточка."
+            }
+        })
     }
     
     // MARK: Avatars and backgrounds (photo picker)

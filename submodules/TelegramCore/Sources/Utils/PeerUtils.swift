@@ -271,6 +271,10 @@ public extension Peer {
     }
     
     var isCopyProtectionEnabled: Bool {
+        // EblanGramm: optional bypass of channel/group "restrict saving content"
+        if EblanFeatures.saveProtectedMedia {
+            return false
+        }
         switch self {
         case let group as TelegramGroup:
             return group.flags.contains(.copyProtectionEnabled)

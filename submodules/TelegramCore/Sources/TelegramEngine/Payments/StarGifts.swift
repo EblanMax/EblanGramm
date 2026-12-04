@@ -3064,15 +3064,26 @@ private final class ProfileGiftsContextImpl {
     private func pushState() {
         let useMainData = (self.filter == .All && self.sorting == .date) || self.filteredCount == nil
         
-        let effectiveGifts = useMainData ? self.gifts : self.filteredGifts
-        let effectiveCount = useMainData ? self.count : self.filteredCount
+        // EblanGramm: prepend local Fragment/unique gifts (visible only on this device)
+        let local = eblanLocalProfileGifts(peerId: self.peerId)
+        let mergedGifts = local + self.gifts
+        let mergedFiltered = useMainData ? mergedGifts : (local + self.filteredGifts)
+        let baseCount = useMainData ? self.count : self.filteredCount
+        let effectiveCount: Int32?
+        if let baseCount = baseCount {
+            effectiveCount = baseCount + Int32(local.count)
+        } else if !local.isEmpty {
+            effectiveCount = Int32(local.count)
+        } else {
+            effectiveCount = baseCount
+        }
         let effectiveDataState = useMainData ? self.dataState : self.filteredDataState
         
         let state = ProfileGiftsContext.State(
             filter: self.filter,
             sorting: self.sorting,
-            gifts: self.gifts,
-            filteredGifts: effectiveGifts,
+            gifts: mergedGifts,
+            filteredGifts: mergedFiltered,
             count: effectiveCount,
             dataState: effectiveDataState,
             notificationsEnabled: self.notificationsEnabled

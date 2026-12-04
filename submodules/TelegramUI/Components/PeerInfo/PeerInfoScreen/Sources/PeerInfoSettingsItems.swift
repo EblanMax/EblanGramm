@@ -262,7 +262,7 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     }))
     // EblanGramm: settings screen (ghost mode, keep deleted, local profile overrides)
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 91, text: "EblanGramm", icon: PresentationResourcesSettings.appearance, action: {
-        EblanSettingsViewController.present()
+        EblanSettingsViewController.present(context: context)
     }))
     // EblanGramm: Grok chat (xAI API, key typed in by the user)
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 92, text: "Grok", icon: PresentationResourcesSettings.aiTools, action: {

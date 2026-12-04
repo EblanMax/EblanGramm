@@ -1,9 +1,12 @@
 import Foundation
 import UIKit
+import Display
+import AsyncDisplayKit
 import Security
+import PhotosUI
+import UniformTypeIdentifiers
 
-/// EblanGramm: simple chat with Grok through the xAI API (OpenAI-compatible chat completions).
-/// The API key is typed in by the user and kept in the device Keychain; it is never part of the app or the repo.
+/// EblanGramm: Grok via xAI API. Key is typed by the user and kept in Keychain only.
 enum EblanGrokSettings {
     static let modelKey = "eblan_grok_model"
     static let defaultModel = "grok-4.7"
@@ -57,16 +60,8 @@ enum EblanGrokSettings {
     }
 }
 
-final class EblanGrokViewController: UIViewController, UITextFieldDelegate {
-    private let transcriptView = UITextView()
-    private let inputField = UITextField()
-    private let sendButton = UIButton(type: .system)
-    private var bottomConstraint: NSLayoutConstraint?
-    private var history: [[String: String]] = []
-    private var isSending = false
-    private let transcript = NSMutableAttributedString()
-    
-    static func present() {
+enum EblanGrokPresent {
+    static func presentChats() {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let windows = scenes.flatMap { $0.windows }
         guard let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first else {
@@ -76,28 +71,189 @@ final class EblanGrokViewController: UIViewController, UITextFieldDelegate {
         while let presented = top?.presentedViewController {
             top = presented
         }
-        let navigationController = UINavigationController(rootViewController: EblanGrokViewController())
-        top?.present(navigationController, animated: true, completion: nil)
+        let navigation = UINavigationController(rootViewController: EblanGrokChatsViewController())
+        top?.present(navigation, animated: true, completion: nil)
+    }
+}
+
+/// List of Grok chats (history, create, rename, delete).
+final class EblanGrokChatsViewController: UITableViewController {
+    private var chats: [EblanGrokStore.Chat] = []
+    
+    init() {
+        super.init(style: .insetGrouped)
+    }
+    
+    required init?(coder: NSCoder) {
+        return nil
     }
     
     override func viewDidLoad() {
         super.viewDidLoad()
-        
         self.title = "Grok"
+        self.navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Ключ", style: .plain, target: self, action: #selector(self.keyPressed))
+        self.navigationItem.rightBarButtonItems = [
+            UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(self.addPressed)),
+            UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.donePressed))
+        ]
+        self.tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
+        // subtitle cells are created manually below when needed
+        self.reload()
+    }
+    
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        self.reload()
+    }
+    
+    private func reload() {
+        self.chats = EblanGrokStore.loadChats()
+        self.tableView.reloadData()
+    }
+    
+    override func numberOfSections(in tableView: UITableView) -> Int {
+        return 1
+    }
+    
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return max(1, self.chats.count)
+    }
+    
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        return "История чатов хранится только на этом устройстве. API-ключ xAI — в «Ключ». Модель: \(EblanGrokSettings.model)."
+    }
+    
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "cell")
+        if self.chats.isEmpty {
+            cell.textLabel?.text = "Нет чатов — нажми «+»"
+            cell.textLabel?.textColor = UIColor.secondaryLabel
+            cell.detailTextLabel?.text = nil
+            cell.accessoryType = .none
+            cell.selectionStyle = .none
+        } else {
+            let chat = self.chats[indexPath.row]
+            cell.textLabel?.text = chat.title
+            cell.textLabel?.textColor = UIColor.label
+            let formatter = DateFormatter()
+            formatter.dateStyle = .short
+            formatter.timeStyle = .short
+            cell.detailTextLabel?.text = formatter.string(from: Date(timeIntervalSince1970: chat.updatedAt))
+            cell.accessoryType = .disclosureIndicator
+            cell.selectionStyle = .default
+        }
+        return cell
+    }
+    
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        guard indexPath.row < self.chats.count else {
+            return
+        }
+        self.navigationController?.pushViewController(EblanGrokChatViewController(chatId: self.chats[indexPath.row].id), animated: true)
+    }
+    
+    override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
+        return !self.chats.isEmpty
+    }
+    
+    override func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard indexPath.row < self.chats.count else {
+            return nil
+        }
+        let chat = self.chats[indexPath.row]
+        let rename = UIContextualAction(style: .normal, title: "Имя") { [weak self] _, _, done in
+            self?.rename(chat)
+            done(true)
+        }
+        let delete = UIContextualAction(style: .destructive, title: "Удалить") { [weak self] _, _, done in
+            EblanGrokStore.deleteChat(id: chat.id)
+            self?.reload()
+            done(true)
+        }
+        return UISwipeActionsConfiguration(actions: [delete, rename])
+    }
+    
+    private func rename(_ chat: EblanGrokStore.Chat) {
+        let alert = UIAlertController(title: "Название чата", message: nil, preferredStyle: .alert)
+        alert.addTextField { field in
+            field.text = chat.title
+        }
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel, handler: nil))
+        alert.addAction(UIAlertAction(title: "Сохранить", style: .default, handler: { [weak self, weak alert] _ in
+            let title = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !title.isEmpty {
+                EblanGrokStore.renameChat(id: chat.id, title: title)
+                self?.reload()
+            }
+        }))
+        self.present(alert, animated: true, completion: nil)
+    }
+    
+    @objc private func addPressed() {
+        let chat = EblanGrokStore.createChat()
+        self.reload()
+        self.navigationController?.pushViewController(EblanGrokChatViewController(chatId: chat.id), animated: true)
+    }
+    
+    @objc private func donePressed() {
+        self.dismiss(animated: true, completion: nil)
+    }
+    
+    @objc private func keyPressed() {
+        EblanGrokChatViewController.presentKeyAlert(from: self)
+    }
+}
+
+/// One Grok chat with persisted history and optional photo background.
+final class EblanGrokChatViewController: UIViewController, UITextFieldDelegate, PHPickerViewControllerDelegate {
+    private let chatId: String
+    private var chat: EblanGrokStore.Chat
+    private let transcriptView = UITextView()
+    private let inputField = UITextField()
+    private let sendButton = UIButton(type: .system)
+    private let backgroundView = UIImageView()
+    private var bottomConstraint: NSLayoutConstraint?
+    private var isSending = false
+    private let transcript = NSMutableAttributedString()
+    
+    init(chatId: String) {
+        self.chatId = chatId
+        self.chat = EblanGrokStore.loadChats().first(where: { $0.id == chatId }) ?? EblanGrokStore.Chat(id: chatId, title: "Чат", updatedAt: Date().timeIntervalSince1970, messages: [], hasCustomBackground: false)
+        super.init(nibName: nil, bundle: nil)
+    }
+    
+    required init?(coder: NSCoder) {
+        return nil
+    }
+    
+    static func present() {
+        EblanGrokPresent.presentChats()
+    }
+    
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        self.title = self.chat.title
         self.view.backgroundColor = UIColor.systemBackground
-        self.navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Ключ", style: .plain, target: self, action: #selector(self.settingsPressed))
-        self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.donePressed))
+        self.navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Фон", style: .plain, target: self, action: #selector(self.backgroundPressed))
+        
+        self.backgroundView.translatesAutoresizingMaskIntoConstraints = false
+        self.backgroundView.contentMode = .scaleAspectFill
+        self.backgroundView.clipsToBounds = true
+        self.backgroundView.isUserInteractionEnabled = false
+        self.view.addSubview(self.backgroundView)
         
         self.transcriptView.translatesAutoresizingMaskIntoConstraints = false
         self.transcriptView.isEditable = false
         self.transcriptView.alwaysBounceVertical = true
         self.transcriptView.keyboardDismissMode = .interactive
+        self.transcriptView.backgroundColor = UIColor.clear
         self.transcriptView.textContainerInset = UIEdgeInsets(top: 12.0, left: 12.0, bottom: 12.0, right: 12.0)
         self.view.addSubview(self.transcriptView)
         
         let inputBar = UIView()
         inputBar.translatesAutoresizingMaskIntoConstraints = false
-        inputBar.backgroundColor = UIColor.secondarySystemBackground
+        inputBar.backgroundColor = UIColor.secondarySystemBackground.withAlphaComponent(0.92)
         self.view.addSubview(inputBar)
         
         self.inputField.translatesAutoresizingMaskIntoConstraints = false
@@ -116,6 +272,10 @@ final class EblanGrokViewController: UIViewController, UITextFieldDelegate {
         self.bottomConstraint = bottomConstraint
         
         NSLayoutConstraint.activate([
+            self.backgroundView.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
+            self.backgroundView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
+            self.backgroundView.topAnchor.constraint(equalTo: self.view.topAnchor),
+            self.backgroundView.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
             self.transcriptView.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
             self.transcriptView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
             self.transcriptView.topAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.topAnchor),
@@ -137,10 +297,43 @@ final class EblanGrokViewController: UIViewController, UITextFieldDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(self.keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.keyboardWillChange(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
         
+        self.reloadBackground()
+        self.reloadTranscriptFromStore()
         if EblanGrokSettings.apiKey() == nil {
-            self.appendLine(author: "EblanGramm", text: "Нажми «Ключ» слева сверху и вставь свой API-ключ xAI (console.x.ai). Ключ хранится только в связке ключей этого устройства. Модель сейчас: \(EblanGrokSettings.model).", color: UIColor.secondaryLabel)
+            self.appendLine(author: "EblanGramm", text: "Сначала нажми «Ключ» в списке чатов и вставь API-ключ xAI (console.x.ai).", color: UIColor.secondaryLabel)
+        }
+    }
+    
+    private func reloadBackground() {
+        if self.chat.hasCustomBackground, let url = EblanGrokStore.backgroundUrl(chatId: self.chatId), FileManager.default.fileExists(atPath: url.path) {
+            self.backgroundView.image = UIImage(contentsOfFile: url.path)
+            self.backgroundView.alpha = 0.28
         } else {
-            self.appendLine(author: "EblanGramm", text: "Модель: \(EblanGrokSettings.model). Пиши вопрос внизу.", color: UIColor.secondaryLabel)
+            self.backgroundView.image = nil
+            self.backgroundView.alpha = 0.0
+        }
+    }
+    
+    private func reloadTranscriptFromStore() {
+        self.transcript.setAttributedString(NSAttributedString())
+        self.transcriptView.attributedText = self.transcript
+        for message in self.chat.messages {
+            if message.role == "user" {
+                self.appendLine(author: "Я", text: message.content, color: UIColor.systemBlue)
+            } else if message.role == "assistant" {
+                self.appendLine(author: "Grok", text: message.content, color: UIColor.systemPurple)
+            }
+        }
+    }
+    
+    private func persist() {
+        self.chat.updatedAt = Date().timeIntervalSince1970
+        EblanGrokStore.updateChat(self.chat)
+        if self.chat.title == "Новый чат", let first = self.chat.messages.first(where: { $0.role == "user" }) {
+            let title = String(first.content.prefix(40))
+            self.chat.title = title
+            self.title = title
+            EblanGrokStore.updateChat(self.chat)
         }
     }
     
@@ -160,13 +353,60 @@ final class EblanGrokViewController: UIViewController, UITextFieldDelegate {
         })
     }
     
-    @objc private func donePressed() {
-        self.view.endEditing(true)
-        self.dismiss(animated: true, completion: nil)
+    @objc private func backgroundPressed() {
+        let alert = UIAlertController(title: "Фон чата", message: nil, preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: "Выбрать фото", style: .default, handler: { [weak self] _ in
+            var configuration = PHPickerConfiguration()
+            configuration.selectionLimit = 1
+            configuration.filter = .images
+            let picker = PHPickerViewController(configuration: configuration)
+            picker.delegate = self
+            self?.present(picker, animated: true, completion: nil)
+        }))
+        alert.addAction(UIAlertAction(title: "Убрать фон", style: .destructive, handler: { [weak self] _ in
+            guard let self = self else { return }
+            if let url = EblanGrokStore.backgroundUrl(chatId: self.chatId) {
+                try? FileManager.default.removeItem(at: url)
+            }
+            self.chat.hasCustomBackground = false
+            self.persist()
+            self.reloadBackground()
+        }))
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel, handler: nil))
+        self.present(alert, animated: true, completion: nil)
     }
     
-    @objc private func settingsPressed() {
-        let alert = UIAlertController(title: "Grok", message: "API-ключ xAI и модель. Ключ хранится только на этом устройстве.", preferredStyle: .alert)
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true, completion: nil)
+        guard let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) else {
+            return
+        }
+        provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
+            guard let self = self, let image = object as? UIImage, let url = EblanGrokStore.backgroundUrl(chatId: self.chatId) else {
+                return
+            }
+            let size = image.size
+            let scale = min(1.0, 1600.0 / max(size.width, size.height))
+            let target = CGSize(width: floor(size.width * scale), height: floor(size.height * scale))
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0
+            let renderer = UIGraphicsImageRenderer(size: target, format: format)
+            let scaled = renderer.image { _ in
+                image.draw(in: CGRect(origin: .zero, size: target))
+            }
+            let ok = (try? scaled.jpegData(compressionQuality: 0.85)?.write(to: url, options: .atomic)) != nil
+            DispatchQueue.main.async {
+                if ok {
+                    self.chat.hasCustomBackground = true
+                    self.persist()
+                    self.reloadBackground()
+                }
+            }
+        }
+    }
+    
+    static func presentKeyAlert(from controller: UIViewController) {
+        let alert = UIAlertController(title: "Grok", message: "API-ключ xAI и модель. Ключ только на этом устройстве.", preferredStyle: .alert)
         alert.addTextField { field in
             field.placeholder = "xai-…"
             field.isSecureTextEntry = true
@@ -181,18 +421,14 @@ final class EblanGrokViewController: UIViewController, UITextFieldDelegate {
             field.text = EblanGrokSettings.model
         }
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel, handler: nil))
-        alert.addAction(UIAlertAction(title: "Удалить ключ", style: .destructive, handler: { [weak self] _ in
+        alert.addAction(UIAlertAction(title: "Удалить ключ", style: .destructive, handler: { _ in
             EblanGrokSettings.setApiKey(nil)
-            self?.appendLine(author: "EblanGramm", text: "Ключ удалён.", color: UIColor.secondaryLabel)
         }))
-        alert.addAction(UIAlertAction(title: "Сохранить", style: .default, handler: { [weak self, weak alert] _ in
-            let key = alert?.textFields?.first?.text
-            let model = alert?.textFields?.last?.text ?? ""
-            EblanGrokSettings.setApiKey(key)
-            EblanGrokSettings.model = model
-            self?.appendLine(author: "EblanGramm", text: "Сохранено. Модель: \(EblanGrokSettings.model).", color: UIColor.secondaryLabel)
+        alert.addAction(UIAlertAction(title: "Сохранить", style: .default, handler: { [weak alert] _ in
+            EblanGrokSettings.setApiKey(alert?.textFields?.first?.text)
+            EblanGrokSettings.model = alert?.textFields?.last?.text ?? ""
         }))
-        self.present(alert, animated: true, completion: nil)
+        controller.present(alert, animated: true, completion: nil)
     }
     
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -226,7 +462,7 @@ final class EblanGrokViewController: UIViewController, UITextFieldDelegate {
             return
         }
         guard let apiKey = EblanGrokSettings.apiKey() else {
-            self.settingsPressed()
+            EblanGrokChatViewController.presentKeyAlert(from: self)
             return
         }
         guard let url = URL(string: "https://api.x.ai/v1/chat/completions") else {
@@ -234,13 +470,16 @@ final class EblanGrokViewController: UIViewController, UITextFieldDelegate {
         }
         self.inputField.text = nil
         self.appendLine(author: "Я", text: text, color: UIColor.systemBlue)
-        self.history.append(["role": "user", "content": text])
-        if self.history.count > 30 {
-            self.history.removeFirst(self.history.count - 30)
+        self.chat.messages.append(EblanGrokStore.Message(role: "user", content: text, createdAt: Date().timeIntervalSince1970))
+        if self.chat.messages.count > 80 {
+            self.chat.messages = Array(self.chat.messages.suffix(80))
         }
+        self.persist()
         
         var messages: [[String: String]] = [["role": "system", "content": "You are Grok, a helpful assistant inside the EblanGramm Telegram client. Answer in the user's language."]]
-        messages.append(contentsOf: self.history)
+        for message in self.chat.messages.suffix(40) {
+            messages.append(["role": message.role, "content": message.content])
+        }
         let payload: [String: Any] = [
             "model": EblanGrokSettings.model,
             "messages": messages,
@@ -287,9 +526,10 @@ final class EblanGrokViewController: UIViewController, UITextFieldDelegate {
                 }
                 self.isSending = false
                 self.sendButton.isEnabled = true
-                self.title = "Grok"
+                self.title = self.chat.title
                 if let answer = finalAnswer {
-                    self.history.append(["role": "assistant", "content": answer])
+                    self.chat.messages.append(EblanGrokStore.Message(role: "assistant", content: answer, createdAt: Date().timeIntervalSince1970))
+                    self.persist()
                     self.appendLine(author: "Grok", text: answer, color: UIColor.systemPurple)
                 } else {
                     self.appendLine(author: "EblanGramm", text: finalFailure ?? "Ошибка", color: UIColor.systemRed)
@@ -297,5 +537,148 @@ final class EblanGrokViewController: UIViewController, UITextFieldDelegate {
             }
         }
         task.resume()
+    }
+}
+
+/// Tab-bar host that replaces the News tab with Grok chats.
+public final class EblanGrokTabController: ViewController {
+    private let embeddedNavigation: UINavigationController
+    
+    public init() {
+        self.embeddedNavigation = UINavigationController(rootViewController: EblanGrokChatsTabRoot())
+        super.init(navigationBarPresentationData: nil)
+        self.title = "Grok"
+        self.tabBarItem.title = "Grok"
+        let icon = UIImage(systemName: "sparkles")
+        self.tabBarItem.image = icon
+        self.tabBarItem.selectedImage = icon
+    }
+    
+    required public init(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    override public func loadDisplayNode() {
+        let node = ASDisplayNode()
+        node.backgroundColor = UIColor.systemBackground
+        self.displayNode = node
+        self.displayNodeDidLoad()
+    }
+    
+    override public func displayNodeDidLoad() {
+        super.displayNodeDidLoad()
+        self.addChild(self.embeddedNavigation)
+        self.embeddedNavigation.view.frame = self.displayNode.bounds
+        self.embeddedNavigation.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        self.displayNode.view.addSubview(self.embeddedNavigation.view)
+        self.embeddedNavigation.didMove(toParent: self)
+    }
+    
+    override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        super.containerLayoutUpdated(layout, transition: transition)
+        self.embeddedNavigation.view.frame = CGRect(origin: CGPoint(), size: layout.size)
+    }
+}
+
+/// Root of the Grok tab (no Done button — it's a tab).
+final class EblanGrokChatsTabRoot: UITableViewController {
+    private var chats: [EblanGrokStore.Chat] = []
+    
+    init() {
+        super.init(style: .insetGrouped)
+    }
+    
+    required init?(coder: NSCoder) {
+        return nil
+    }
+    
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        self.title = "Grok"
+        self.navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Ключ", style: .plain, target: self, action: #selector(self.keyPressed))
+        self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(self.addPressed))
+        self.tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
+        // subtitle cells are created manually below when needed
+        self.reload()
+    }
+    
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        self.reload()
+    }
+    
+    private func reload() {
+        self.chats = EblanGrokStore.loadChats()
+        self.tableView.reloadData()
+    }
+    
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return max(1, self.chats.count)
+    }
+    
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        return "Вместо вкладки «Новости». История только на устройстве. Модель: \(EblanGrokSettings.model)."
+    }
+    
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
+        if self.chats.isEmpty {
+            cell.textLabel?.text = "Нет чатов — нажми «+»"
+            cell.textLabel?.textColor = UIColor.secondaryLabel
+            cell.accessoryType = .none
+            cell.selectionStyle = .none
+        } else {
+            let chat = self.chats[indexPath.row]
+            cell.textLabel?.text = chat.title
+            cell.textLabel?.textColor = UIColor.label
+            cell.accessoryType = .disclosureIndicator
+            cell.selectionStyle = .default
+        }
+        return cell
+    }
+    
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        guard indexPath.row < self.chats.count else {
+            return
+        }
+        self.navigationController?.pushViewController(EblanGrokChatViewController(chatId: self.chats[indexPath.row].id), animated: true)
+    }
+    
+    override func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard indexPath.row < self.chats.count else {
+            return nil
+        }
+        let chat = self.chats[indexPath.row]
+        let rename = UIContextualAction(style: .normal, title: "Имя") { [weak self] _, _, done in
+            let alert = UIAlertController(title: "Название", message: nil, preferredStyle: .alert)
+            alert.addTextField { $0.text = chat.title }
+            alert.addAction(UIAlertAction(title: "Отмена", style: .cancel, handler: nil))
+            alert.addAction(UIAlertAction(title: "OK", style: .default, handler: { [weak self, weak alert] _ in
+                let title = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !title.isEmpty {
+                    EblanGrokStore.renameChat(id: chat.id, title: title)
+                    self?.reload()
+                }
+            }))
+            self?.present(alert, animated: true, completion: nil)
+            done(true)
+        }
+        let delete = UIContextualAction(style: .destructive, title: "Удалить") { [weak self] _, _, done in
+            EblanGrokStore.deleteChat(id: chat.id)
+            self?.reload()
+            done(true)
+        }
+        return UISwipeActionsConfiguration(actions: [delete, rename])
+    }
+    
+    @objc private func addPressed() {
+        let chat = EblanGrokStore.createChat()
+        self.reload()
+        self.navigationController?.pushViewController(EblanGrokChatViewController(chatId: chat.id), animated: true)
+    }
+    
+    @objc private func keyPressed() {
+        EblanGrokChatViewController.presentKeyAlert(from: self)
     }
 }

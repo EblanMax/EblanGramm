@@ -33,7 +33,6 @@ import PeerInfoScreen
 import PeerInfoStoryGridScreen
 import ShareWithPeersScreen
 import ChatEmptyNode
-import NewsScreen
 
 private class DetailsChatPlaceholderNode: ASDisplayNode, NavigationDetailsPlaceholderNode {
     private var presentationData: PresentationData
@@ -84,7 +83,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     public var callListController: CallListController?
     public var chatListController: ChatListController?
     public var accountSettingsController: PeerInfoScreen?
-    public var newsController: NewsScreen?
+    /// EblanGramm: this tab slot was News; it now hosts the Grok chats screen.
+    public var newsController: ViewController?
     
     private var permissionsDisposable: Disposable?
     private var presentationDataDisposable: Disposable?
@@ -219,8 +219,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             chatListController.tabBarItem.accessibilityValue = sharedContext.switchingData.chatListBadgeAccessibilityValue
         }
         let callListController = CallListController(context: self.context, mode: .tab)
-        // Created even when hidden, like the calls tab: `updateRootControllers` shows and hides it.
-        let newsController = NewsScreen(context: self.context)
+        // EblanGramm: Grok tab instead of News ("Новости")
+        let newsController = EblanGrokTabController()
         
         var controllers: [ViewController] = []
         

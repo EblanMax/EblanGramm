@@ -9,6 +9,7 @@ public enum EblanFeatures {
     public static let lastPeerIdKey = "eblan_last_peer_id"
     public static let lastPeerTitleKey = "eblan_last_peer_title"
     public static let uiBackgroundAlphaKey = "eblan_ui_bg_alpha"
+    public static let saveProtectedMediaKey = "eblan_save_protected_media"
     
     public static func supportDirectory() -> URL? {
         guard let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
@@ -16,6 +17,22 @@ public enum EblanFeatures {
         }
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: nil)
         return url
+    }
+    
+    // MARK: Save media from channels/groups that forbid copying (client-side only)
+    
+    /// When on, the client ignores channel/group "restrict saving content" for Save/Share/Copy.
+    /// Does NOT unlock view-once / self-destructing media.
+    public static var saveProtectedMedia: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: saveProtectedMediaKey) == nil {
+                return true
+            }
+            return UserDefaults.standard.bool(forKey: saveProtectedMediaKey)
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: saveProtectedMediaKey)
+        }
     }
     
     // MARK: Premium look
