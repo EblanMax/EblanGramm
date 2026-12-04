@@ -27,7 +27,9 @@ public final class MediaNavigationAccessoryPanel: ASDisplayNode {
     public var presentInGlobalOverlay: ((ViewController) -> Void)?
     
     public init(context: AccountContext, presentationData: PresentationData, displayBackground: Bool = false, customTintColor: UIColor? = nil) {
-        self.containerNode = MediaNavigationAccessoryContainerNode(context: context, presentationData: presentationData, displayBackground: displayBackground, customTintColor: customTintColor)
+        // EblanGramm: local accent for the mini player when the caller did not pass one
+        let tint = customTintColor ?? EblanPlayerStyle.accentHex.flatMap { EblanPlayerStyle.color(from: $0) }
+        self.containerNode = MediaNavigationAccessoryContainerNode(context: context, presentationData: presentationData, displayBackground: displayBackground, customTintColor: tint)
         
         super.init()
         

@@ -200,6 +200,7 @@ final class EblanSettingsViewController: UIViewController {
             ("Чаты и сообщения", "bubble.left.and.bubble.right.fill", UIColor(red: 0.20, green: 0.48, blue: 1.0, alpha: 1.0), .chats),
             ("Grok и ИИ", "sparkles", UIColor(red: 0.95, green: 0.30, blue: 0.45, alpha: 1.0), .grok),
             ("Оформление", "paintbrush.fill", UIColor(red: 1.0, green: 0.58, blue: 0.20, alpha: 1.0), .appearance),
+            ("Проигрыватель", "music.note.list", UIColor(red: 0.95, green: 0.35, blue: 0.70, alpha: 1.0), .player),
             ("Клиент", "wrench.and.screwdriver.fill", UIColor(red: 0.30, green: 0.78, blue: 0.45, alpha: 1.0), .client)
         ]
         
@@ -307,6 +308,7 @@ private enum EblanSettingsSection {
     case chats
     case grok
     case appearance
+    case player
     case client
 }
 
@@ -344,6 +346,7 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
     private let starsField = UITextField()
     private let tonField = UITextField()
     private let fragmentField = UITextField()
+    private let accentField = UITextField()
     private let backgroundAlphaSlider = UISlider()
     private let statusLabel = UILabel()
     private var pickerPurpose: EblanPickerPurpose = .profileBackground
@@ -379,6 +382,8 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
             self.title = "Grok и ИИ"
         case .appearance:
             self.title = "Оформление"
+        case .player:
+            self.title = "Проигрыватель"
         case .client:
             self.title = "Клиент"
         }
@@ -460,6 +465,11 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
             stack.addArrangedSubview(self.makeButton(title: "Вернуть аватар: \(lastTitle)", action: #selector(self.removeAvatarLastPressed)))
             stack.addArrangedSubview(self.makeButton(title: "Вернуть мой аватар", action: #selector(self.removeAvatarSelfPressed)))
             
+            stack.addArrangedSubview(self.makeHeader("Плавающие фото вокруг авы"))
+            stack.addArrangedSubview(self.makeButton(title: "Добавить фото-пузырёк", action: #selector(self.addBubblePressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Убрать все пузырьки (\(EblanFloatingBubbles.ids().count))", action: #selector(self.clearBubblesPressed)))
+            stack.addArrangedSubview(self.note("Круглые фото слегка плавают вокруг аватарки на профиле. Только у тебя."))
+            
             stack.addArrangedSubview(self.makeHeader("Фон списка чатов и настроек"))
             stack.addArrangedSubview(self.makeButton(title: "Выбрать фото для фона", action: #selector(self.pickUIBackgroundPressed)))
             stack.addArrangedSubview(self.makeButton(title: "Убрать фон", action: #selector(self.removeUIBackgroundPressed)))
@@ -473,6 +483,16 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
             self.backgroundAlphaSlider.value = Float(EblanFeatures.uiBackgroundAlpha)
             self.backgroundAlphaSlider.addTarget(self, action: #selector(self.backgroundAlphaChanged), for: .valueChanged)
             stack.addArrangedSubview(self.backgroundAlphaSlider)
+        case .player:
+            stack.addArrangedSubview(self.note("Фон и акцентный цвет для полного и мини-проигрывателя музыки. Только на этом устройстве."))
+            stack.addArrangedSubview(self.makeButton(title: "Фон проигрывателя (фото)", action: #selector(self.pickPlayerBackgroundPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Убрать фон проигрывателя", action: #selector(self.removePlayerBackgroundPressed)))
+            self.configure(field: self.accentField, placeholder: "Акцент, например #A855F7", keyboard: .ASCIICapable, value: EblanPlayerStyle.accentHex)
+            self.accentField.autocapitalizationType = .allCharacters
+            self.accentField.autocorrectionType = .no
+            stack.addArrangedSubview(self.accentField)
+            stack.addArrangedSubview(self.makeButton(title: "Сохранить цвет акцента", action: #selector(self.saveAccentPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Сбросить цвет акцента", action: #selector(self.resetAccentPressed)))
         case .client:
             stack.addArrangedSubview(self.makeButton(title: "Плагины (JavaScript)", action: #selector(self.pluginsPressed)))
             stack.addArrangedSubview(self.note("Плагины — локальные .js без сети и UI. Пример выключен по умолчанию."))
@@ -735,6 +755,48 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
         }
     }
     
+    @objc private func addBubblePressed() {
+        self.presentImagePicker(purpose: .bubble)
+    }
+    
+    @objc private func clearBubblesPressed() {
+        EblanFloatingBubbles.clear()
+        self.statusLabel.text = "Пузырьки убраны. Открой профиль заново."
+    }
+    
+    @objc private func pickPlayerBackgroundPressed() {
+        self.presentImagePicker(purpose: .playerBackground)
+    }
+    
+    @objc private func removePlayerBackgroundPressed() {
+        if let url = EblanPlayerStyle.backgroundUrl() {
+            try? FileManager.default.removeItem(at: url)
+        }
+        NotificationCenter.default.post(name: EblanPlayerStyle.changedNotification, object: nil)
+        self.statusLabel.text = "Фон проигрывателя убран."
+    }
+    
+    @objc private func saveAccentPressed() {
+        let text = self.accentField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if text.isEmpty {
+            EblanPlayerStyle.accentHex = nil
+            self.statusLabel.text = "Акцент сброшен."
+            return
+        }
+        if EblanPlayerStyle.color(from: text) == nil {
+            self.statusLabel.text = "Нужен цвет вида #A855F7."
+            return
+        }
+        EblanPlayerStyle.accentHex = text
+        self.statusLabel.text = "Акцент сохранён. Открой плеер заново."
+    }
+    
+    @objc private func resetAccentPressed() {
+        EblanPlayerStyle.accentHex = nil
+        self.accentField.text = nil
+        self.statusLabel.text = "Акцент сброшен."
+    }
+    
     private func parse(_ field: UITextField) -> Double? {
         guard let text = field.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
             return nil
@@ -801,7 +863,7 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
         switch purpose {
         case .profileBackground:
             break
-        case .avatar, .uiBackground:
+        case .avatar, .uiBackground, .playerBackground, .bubble:
             guard provider.canLoadObject(ofClass: UIImage.self) else {
                 return
             }
@@ -819,6 +881,16 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
                         if let url = EblanFeatures.uiBackgroundUrl(), let data = scaled.jpegData(compressionQuality: 0.85) {
                             success = (try? data.write(to: url, options: .atomic)) != nil
                         }
+                    case .playerBackground:
+                        let scaled = EblanSettingsSectionController.scaledImage(image, maxSide: 1600.0, square: false)
+                        if let url = EblanPlayerStyle.backgroundUrl(), let data = scaled.jpegData(compressionQuality: 0.85) {
+                            success = (try? data.write(to: url, options: .atomic)) != nil
+                            if success {
+                                NotificationCenter.default.post(name: EblanPlayerStyle.changedNotification, object: nil)
+                            }
+                        }
+                    case .bubble:
+                        success = EblanFloatingBubbles.add(image: image)
                     case .profileBackground:
                         break
                     }
@@ -868,4 +940,6 @@ enum EblanPickerPurpose {
     case profileBackground
     case avatar(Int64)
     case uiBackground
+    case playerBackground
+    case bubble
 }

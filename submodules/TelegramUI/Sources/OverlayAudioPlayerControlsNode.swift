@@ -873,9 +873,9 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
             case .regular:
                 self.orderButton.icon = generateTintedImage(image: UIImage(bundleImageName: "GlobalMusicPlayer/OrderReverse"), color: self.presentationData.theme.list.itemSecondaryTextColor)
             case .reversed:
-                self.orderButton.icon = generateTintedImage(image: UIImage(bundleImageName: "GlobalMusicPlayer/OrderReverse"), color: self.presentationData.theme.list.itemAccentColor)
+                self.orderButton.icon = generateTintedImage(image: UIImage(bundleImageName: "GlobalMusicPlayer/OrderReverse"), color: EblanPlayerStyle.accentColor(fallback: self.presentationData.theme.list.itemAccentColor))
             case .random:
-                self.orderButton.icon = generateTintedImage(image: UIImage(bundleImageName: "GlobalMusicPlayer/OrderRandom"), color: self.presentationData.theme.list.itemAccentColor)
+                self.orderButton.icon = generateTintedImage(image: UIImage(bundleImageName: "GlobalMusicPlayer/OrderRandom"), color: EblanPlayerStyle.accentColor(fallback: self.presentationData.theme.list.itemAccentColor))
         }
     }
     
@@ -893,9 +893,9 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
             case .none:
                 self.loopingButton.icon = generateTintedImage(image: UIImage(bundleImageName: "GlobalMusicPlayer/Repeat"), color: baseColor)
             case .item:
-                self.loopingButton.icon = generateTintedImage(image: UIImage(bundleImageName: "GlobalMusicPlayer/RepeatOne"), color: self.presentationData.theme.list.itemAccentColor)
+                self.loopingButton.icon = generateTintedImage(image: UIImage(bundleImageName: "GlobalMusicPlayer/RepeatOne"), color: EblanPlayerStyle.accentColor(fallback: self.presentationData.theme.list.itemAccentColor))
             case .all:
-                self.loopingButton.icon = generateTintedImage(image: UIImage(bundleImageName: "GlobalMusicPlayer/Repeat"), color: self.presentationData.theme.list.itemAccentColor)
+                self.loopingButton.icon = generateTintedImage(image: UIImage(bundleImageName: "GlobalMusicPlayer/Repeat"), color: EblanPlayerStyle.accentColor(fallback: self.presentationData.theme.list.itemAccentColor))
         }
     }
     

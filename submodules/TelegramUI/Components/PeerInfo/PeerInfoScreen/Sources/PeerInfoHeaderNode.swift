@@ -123,6 +123,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     let backgroundCover = ComponentView<Empty>()
     let eblanBackgroundView = EblanProfileBackgroundView(frame: CGRect())
     let eblanGiftsLabel = UILabel()
+    let eblanBubblesView = EblanFloatingBubblesView(frame: CGRect())
     let giftsCover = ComponentView<Empty>()
     var didSetupBackgroundCover = false
     let buttonsContainerNode: SparseNode
@@ -2056,8 +2057,21 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             } else {
                 self.eblanGiftsLabel.isHidden = true
             }
+            // Floating photo bubbles around the avatar (local only)
+            if self.eblanBubblesView.superview == nil {
+                self.view.addSubview(self.eblanBubblesView)
+            }
+            let showBubbles = !EblanFloatingBubbles.ids().isEmpty && !self.isAvatarExpanded
+            if showBubbles {
+                self.eblanBubblesView.isHidden = false
+                self.eblanBubblesView.frame = self.bounds
+                self.eblanBubblesView.update(around: apparentAvatarFrame, alpha: max(0.0, 1.0 - titleCollapseFraction * 2.0))
+            } else {
+                self.eblanBubblesView.isHidden = true
+            }
         } else {
             self.eblanGiftsLabel.isHidden = true
+            self.eblanBubblesView.isHidden = true
         }
         
         var avatarListContainerFrame: CGRect

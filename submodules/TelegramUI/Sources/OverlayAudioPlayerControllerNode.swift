@@ -66,6 +66,7 @@ final class OverlayAudioPlayerControllerNode: ViewControllerTracingNode, ASGestu
     private var currentAlbumArt: (FileMediaReference, SharedMediaPlaybackAlbumArt)?
     private let albumArtBackground: UIVisualEffectView
     private let albumArtNode = TransformImageNode()
+    private let eblanPlayerBackground = UIImageView()
     
     private var saveMediaDisposable: MetaDisposable?
     
@@ -378,6 +379,18 @@ final class OverlayAudioPlayerControllerNode: ViewControllerTracingNode, ASGestu
         self.albumArtBackground = UIVisualEffectView()
         self.albumArtBackground.contentView.addSubview(self.albumArtNode.view)
         self.albumArtNode.isUserInteractionEnabled = false
+        
+        // EblanGramm: optional custom player background
+        self.eblanPlayerBackground.contentMode = .scaleAspectFill
+        self.eblanPlayerBackground.clipsToBounds = true
+        self.eblanPlayerBackground.isUserInteractionEnabled = false
+        if let url = EblanPlayerStyle.backgroundUrl(), FileManager.default.fileExists(atPath: url.path) {
+            self.eblanPlayerBackground.image = UIImage(contentsOfFile: url.path)
+            self.eblanPlayerBackground.alpha = 0.55
+        } else {
+            self.eblanPlayerBackground.image = nil
+            self.eblanPlayerBackground.alpha = 0.0
+        }
         
         super.init()
         
@@ -1101,6 +1114,10 @@ final class OverlayAudioPlayerControllerNode: ViewControllerTracingNode, ASGestu
         
         self.updateHistoryContentOffset(self.historyNode.visibleContentOffset(), transition: transition)
         
+        self.eblanPlayerBackground.frame = CGRect(origin: .zero, size: layout.size)
+        if self.eblanPlayerBackground.superview == nil {
+            self.view.insertSubview(self.eblanPlayerBackground, at: 0)
+        }
         self.albumArtBackground.frame = CGRect(origin: .zero, size: layout.size)
         
         if let _ = self.currentAlbumArt {

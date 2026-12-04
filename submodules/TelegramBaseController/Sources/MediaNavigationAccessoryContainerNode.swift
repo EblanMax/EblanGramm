@@ -12,6 +12,7 @@ public final class MediaNavigationAccessoryContainerNode: ASDisplayNode, ASGestu
     public let backgroundNode: ASDisplayNode
     public let separatorNode: ASDisplayNode
     public let headerNode: MediaNavigationAccessoryHeaderNode
+    private let eblanBackgroundView = UIImageView()
     
     private let currentHeaderHeight: CGFloat = MediaNavigationAccessoryHeaderNode.minimizedHeight
     
@@ -34,6 +35,15 @@ public final class MediaNavigationAccessoryContainerNode: ASDisplayNode, ASGestu
         }
         self.addSubnode(self.backgroundNode)
         self.addSubnode(self.separatorNode)
+        
+        self.eblanBackgroundView.contentMode = .scaleAspectFill
+        self.eblanBackgroundView.clipsToBounds = true
+        self.eblanBackgroundView.isUserInteractionEnabled = false
+        if let url = EblanPlayerStyle.backgroundUrl(), FileManager.default.fileExists(atPath: url.path) {
+            self.eblanBackgroundView.image = UIImage(contentsOfFile: url.path)
+            self.eblanBackgroundView.alpha = 0.45
+        }
+        self.view.addSubview(self.eblanBackgroundView)
         
         self.addSubnode(self.headerNode)
     }
@@ -62,6 +72,7 @@ public final class MediaNavigationAccessoryContainerNode: ASDisplayNode, ASGestu
 
     func updateLayout(size: CGSize, leftInset: CGFloat, rightInset: CGFloat, transition: ContainedViewLayoutTransition) {
         transition.updateFrame(node: self.backgroundNode, frame: CGRect(origin: CGPoint(), size: CGSize(width: size.width, height: self.currentHeaderHeight)))
+        self.eblanBackgroundView.frame = CGRect(origin: CGPoint(), size: CGSize(width: size.width, height: self.currentHeaderHeight))
         transition.updateFrame(node: self.separatorNode, frame: CGRect(origin: CGPoint(x: 0.0, y: self.currentHeaderHeight - UIScreenPixel), size: CGSize(width: size.width, height: UIScreenPixel)))
         
         let headerHeight = self.currentHeaderHeight
