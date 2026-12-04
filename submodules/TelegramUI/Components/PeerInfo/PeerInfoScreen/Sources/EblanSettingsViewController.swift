@@ -74,8 +74,8 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
         stack.addArrangedSubview(header)
         
         self.configure(field: self.levelField, placeholder: "Уровень, например 50", keyboard: .numberPad, value: EblanProfileOverrides.level.map { String($0) })
-        self.configure(field: self.starsField, placeholder: "Баланс Stars, например 100000", keyboard: .decimalPad, value: EblanProfileOverrides.starsBalance.map { Self.format($0) })
-        self.configure(field: self.tonField, placeholder: "Баланс TON, например 25.5", keyboard: .decimalPad, value: EblanProfileOverrides.tonBalance.map { Self.format($0) })
+        self.configure(field: self.starsField, placeholder: "Баланс Stars, например 100000", keyboard: .decimalPad, value: EblanProfileOverrides.starsBalance.map { EblanSettingsViewController.format($0) })
+        self.configure(field: self.tonField, placeholder: "Баланс TON, например 25.5", keyboard: .decimalPad, value: EblanProfileOverrides.tonBalance.map { EblanSettingsViewController.format($0) })
         stack.addArrangedSubview(self.levelField)
         stack.addArrangedSubview(self.starsField)
         stack.addArrangedSubview(self.tonField)
@@ -155,12 +155,15 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
         guard let text = field.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
             return nil
         }
-        return Double(text.replacingOccurrences(of: ",", with: "."))
+        guard let value = Double(text.replacingOccurrences(of: ",", with: ".")), value.isFinite else {
+            return nil
+        }
+        return max(0.0, min(value, 1.0e12))
     }
     
     @objc private func savePressed() {
         self.view.endEditing(true)
-        EblanProfileOverrides.level = self.parse(self.levelField).map { Int32(clamping: Int64($0)) }
+        EblanProfileOverrides.level = self.parse(self.levelField).map { Int32(min($0, 100000.0)) }
         EblanProfileOverrides.starsBalance = self.parse(self.starsField)
         EblanProfileOverrides.tonBalance = self.parse(self.tonField)
         self.statusLabel.text = "Сохранено. Откройте профиль заново или перезапустите приложение."
