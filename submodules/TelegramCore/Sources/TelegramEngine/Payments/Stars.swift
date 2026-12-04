@@ -1103,11 +1103,18 @@ public final class StarsContext {
     private let impl: QueueLocalObject<StarsContextImpl>
     
     public var state: Signal<StarsContext.State?, NoError> {
-        return Signal { subscriber in
+        let isTon = self.ton
+        return Signal<StarsContext.State?, NoError> { subscriber in
             let disposable = MetaDisposable()
             self.impl.with { impl in
                 disposable.set(impl.state.start(next: { value in
-                    subscriber.putNext(value)
+                    // EblanGramm: local balance override (display only)
+                    if var value = value, let overridden = EblanProfileOverrides.overriddenBalance(isTon: isTon) {
+                        value.balance = overridden
+                        subscriber.putNext(value)
+                    } else {
+                        subscriber.putNext(value)
+                    }
                 }))
             }
             return disposable
@@ -1128,6 +1135,10 @@ public final class StarsContext {
         var state: StarsContext.State?
         self.impl.syncWith { impl in
             state = impl._state
+        }
+        if var overriddenState = state, let overridden = EblanProfileOverrides.overriddenBalance(isTon: self.ton) {
+            overriddenState.balance = overridden
+            return overriddenState
         }
         return state
     }
