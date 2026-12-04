@@ -138,6 +138,10 @@ private func syncCorePeerReadPush(postbox: Postbox, network: Network, peerId: Pe
         guard peerKeepsReadState(peer), let (namespace, readState) = local else {
             return .single(.pushed(content: SyncCoreReadStateAnswerBox(.nothing)))
         }
+        if EblanGhostMode.isEnabled {
+            // ghost mode: the read mark stays local, nothing is sent
+            return .single(.pushed(content: SyncCoreReadStateAnswerBox(.nothing)))
+        }
         let pushed = SyncCoreReadStateAnswerBox(.pushed(namespace: namespace, state: readState))
         let sent: Signal<Void, SyncCoreRequestError>
         if peerId.namespace == Namespaces.Peer.SecretChat {
@@ -292,6 +296,10 @@ private func syncCoreThreadReadPush(postbox: Postbox, network: Network, peerId: 
         return .discussion(inputPeer)
     }
     |> mapToSignal { request -> Signal<SyncCoreReadStateAnswer, NoError> in
+        if EblanGhostMode.isEnabled {
+            // ghost mode: the thread read stays local, nothing is sent
+            return .single(.pushed(content: SyncCoreReadStateAnswerBox(.threadPushed(maxId: maxId))))
+        }
         let sent: Signal<Void, SyncCoreRequestError>
         switch request {
         case nil:
