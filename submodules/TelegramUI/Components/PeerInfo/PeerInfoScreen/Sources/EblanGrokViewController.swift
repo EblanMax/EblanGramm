@@ -197,7 +197,11 @@ final class EblanGrokChatsViewController: UITableViewController {
     }
     
     @objc private func donePressed() {
-        self.dismiss(animated: true, completion: nil)
+        if self.presentingViewController != nil, self.navigationController?.viewControllers.first === self {
+            self.dismiss(animated: true, completion: nil)
+        } else {
+            self.navigationController?.popViewController(animated: true)
+        }
     }
     
     @objc private func keyPressed() {

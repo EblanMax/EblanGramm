@@ -6,21 +6,11 @@ import TelegramCore
 import AccountContext
 import SwiftSignalKit
 
-/// EblanGramm: a plain UIKit settings screen (ghost mode, keep deleted messages, local profile overrides).
-final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, PHPickerViewControllerDelegate {
+/// EblanGramm: settings hub in a dark card style (own branding, not AyuGram).
+final class EblanSettingsViewController: UIViewController {
     private let context: AccountContext?
-    private let ghostSwitch = UISwitch()
-    private let keepDeletedSwitch = UISwitch()
-    private let saveProtectedSwitch = UISwitch()
-    private let levelField = UITextField()
-    private let starsField = UITextField()
-    private let tonField = UITextField()
-    private let fragmentField = UITextField()
-    private let statusLabel = UILabel()
-    private let premiumSwitch = UISwitch()
-    private let backgroundAlphaSlider = UISlider()
-    private var pickerPurpose: EblanPickerPurpose = .profileBackground
-    private var disposable: Disposable?
+    private let backgroundImageView = UIImageView()
+    private let dimView = UIView()
     
     init(context: AccountContext?) {
         self.context = context
@@ -29,10 +19,6 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
     
     required init?(coder: NSCoder) {
         return nil
-    }
-    
-    deinit {
-        self.disposable?.dispose()
     }
     
     static func present(context: AccountContext? = nil) {
@@ -46,15 +32,356 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
             top = presented
         }
         let navigationController = UINavigationController(rootViewController: EblanSettingsViewController(context: context))
+        navigationController.navigationBar.prefersLargeTitles = false
+        navigationController.overrideUserInterfaceStyle = .dark
         top?.present(navigationController, animated: true, completion: nil)
     }
     
     override func viewDidLoad() {
         super.viewDidLoad()
-        
+        self.overrideUserInterfaceStyle = .dark
         self.title = "EblanGramm"
-        self.view.backgroundColor = UIColor.systemBackground
-        self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.donePressed))
+        self.view.backgroundColor = UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1.0)
+        self.navigationItem.leftBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "chevron.left"), style: .plain, target: self, action: #selector(self.donePressed))
+        self.navigationController?.navigationBar.tintColor = .white
+        self.navigationController?.navigationBar.titleTextAttributes = [.foregroundColor: UIColor.white]
+        
+        self.backgroundImageView.translatesAutoresizingMaskIntoConstraints = false
+        self.backgroundImageView.contentMode = .scaleAspectFill
+        self.backgroundImageView.clipsToBounds = true
+        self.view.addSubview(self.backgroundImageView)
+        
+        self.dimView.translatesAutoresizingMaskIntoConstraints = false
+        self.dimView.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        self.dimView.isUserInteractionEnabled = false
+        self.view.addSubview(self.dimView)
+        
+        let scrollView = UIScrollView()
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.alwaysBounceVertical = true
+        self.view.addSubview(scrollView)
+        
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 16.0
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(stack)
+        
+        NSLayoutConstraint.activate([
+            self.backgroundImageView.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
+            self.backgroundImageView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
+            self.backgroundImageView.topAnchor.constraint(equalTo: self.view.topAnchor),
+            self.backgroundImageView.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
+            self.dimView.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
+            self.dimView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
+            self.dimView.topAnchor.constraint(equalTo: self.view.topAnchor),
+            self.dimView.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor, constant: 16.0),
+            stack.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor, constant: -16.0),
+            stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 8.0),
+            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -24.0),
+            stack.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor, constant: -32.0)
+        ])
+        
+        stack.addArrangedSubview(self.makeHeroCard())
+        stack.addArrangedSubview(self.makeMenuCard())
+        self.reloadBackground()
+    }
+    
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        self.reloadBackground()
+        // Refresh hero subtitle if ghost toggled in a child screen
+        if let hero = self.view.viewWithTag(91001) as? UILabel {
+            hero.text = EblanGhostMode.isEnabled ? "Режим призрака включён" : "Режим призрака выключен"
+        }
+        if let badge = self.view.viewWithTag(91002) as? UILabel {
+            badge.text = EblanGhostMode.isEnabled ? "  👁 Скрыто  " : "  👁 Видно  "
+        }
+    }
+    
+    private func reloadBackground() {
+        if let url = EblanFeatures.uiBackgroundUrl(), FileManager.default.fileExists(atPath: url.path) {
+            self.backgroundImageView.image = UIImage(contentsOfFile: url.path)
+            self.dimView.alpha = CGFloat(1.0 - EblanFeatures.uiBackgroundAlpha)
+        } else {
+            self.backgroundImageView.image = nil
+            self.dimView.alpha = 1.0
+            // Soft starfield-like noise via solid dark; no third-party assets
+            self.view.backgroundColor = UIColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 1.0)
+        }
+    }
+    
+    private func makeHeroCard() -> UIView {
+        let card = EblanGradientView()
+        card.translatesAutoresizingMaskIntoConstraints = false
+        card.layer.cornerRadius = 22.0
+        card.clipsToBounds = true
+        card.heightAnchor.constraint(equalToConstant: 132.0).isActive = true
+        
+        let icon = UIImageView(image: UIImage(systemName: "paperplane.circle.fill"))
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.tintColor = .white
+        icon.contentMode = .scaleAspectFit
+        icon.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+        icon.layer.cornerRadius = 16.0
+        icon.clipsToBounds = true
+        
+        let title = UILabel()
+        title.translatesAutoresizingMaskIntoConstraints = false
+        title.text = "EblanGramm"
+        title.font = UIFont.systemFont(ofSize: 24.0, weight: .bold)
+        title.textColor = .white
+        
+        let subtitle = UILabel()
+        subtitle.translatesAutoresizingMaskIntoConstraints = false
+        subtitle.tag = 91001
+        subtitle.text = EblanGhostMode.isEnabled ? "Режим призрака включён" : "Режим призрака выключен"
+        subtitle.font = UIFont.systemFont(ofSize: 14.0, weight: .medium)
+        subtitle.textColor = UIColor.white.withAlphaComponent(0.85)
+        
+        let badge = UILabel()
+        badge.translatesAutoresizingMaskIntoConstraints = false
+        badge.tag = 91002
+        badge.text = EblanGhostMode.isEnabled ? "  👁 Скрыто  " : "  👁 Видно  "
+        badge.font = UIFont.systemFont(ofSize: 12.0, weight: .semibold)
+        badge.textColor = .white
+        badge.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        badge.layer.cornerRadius = 11.0
+        badge.clipsToBounds = true
+        
+        card.addSubview(icon)
+        card.addSubview(title)
+        card.addSubview(subtitle)
+        card.addSubview(badge)
+        
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16.0),
+            icon.topAnchor.constraint(equalTo: card.topAnchor, constant: 18.0),
+            icon.widthAnchor.constraint(equalToConstant: 56.0),
+            icon.heightAnchor.constraint(equalToConstant: 56.0),
+            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 14.0),
+            title.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16.0),
+            title.topAnchor.constraint(equalTo: icon.topAnchor, constant: 4.0),
+            subtitle.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            subtitle.trailingAnchor.constraint(equalTo: title.trailingAnchor),
+            subtitle.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 4.0),
+            badge.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16.0),
+            badge.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14.0),
+            badge.heightAnchor.constraint(equalToConstant: 22.0)
+        ])
+        return card
+    }
+    
+    private func makeMenuCard() -> UIView {
+        let card = UIView()
+        card.backgroundColor = UIColor(red: 0.12, green: 0.12, blue: 0.14, alpha: 0.92)
+        card.layer.cornerRadius = 22.0
+        card.clipsToBounds = true
+        
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 0.0
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 6.0),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -6.0)
+        ])
+        
+        let rows: [(String, String, UIColor, EblanSettingsSection)] = [
+            ("Призрак и приватность", "eye.slash.fill", UIColor(red: 0.56, green: 0.27, blue: 0.97, alpha: 1.0), .ghost),
+            ("Чаты и сообщения", "bubble.left.and.bubble.right.fill", UIColor(red: 0.20, green: 0.48, blue: 1.0, alpha: 1.0), .chats),
+            ("Grok и ИИ", "sparkles", UIColor(red: 0.95, green: 0.30, blue: 0.45, alpha: 1.0), .grok),
+            ("Оформление", "paintbrush.fill", UIColor(red: 1.0, green: 0.58, blue: 0.20, alpha: 1.0), .appearance),
+            ("Клиент", "wrench.and.screwdriver.fill", UIColor(red: 0.30, green: 0.78, blue: 0.45, alpha: 1.0), .client)
+        ]
+        
+        for (index, row) in rows.enumerated() {
+            let button = self.makeMenuRow(title: row.0, systemImage: row.1, color: row.2, section: row.3, showStatus: index == 0)
+            stack.addArrangedSubview(button)
+            if index < rows.count - 1 {
+                let sep = UIView()
+                sep.backgroundColor = UIColor.white.withAlphaComponent(0.08)
+                sep.translatesAutoresizingMaskIntoConstraints = false
+                sep.heightAnchor.constraint(equalToConstant: 1.0 / UIScreen.main.scale).isActive = true
+                let wrap = UIView()
+                wrap.addSubview(sep)
+                NSLayoutConstraint.activate([
+                    sep.leadingAnchor.constraint(equalTo: wrap.leadingAnchor, constant: 58.0),
+                    sep.trailingAnchor.constraint(equalTo: wrap.trailingAnchor),
+                    sep.topAnchor.constraint(equalTo: wrap.topAnchor),
+                    sep.bottomAnchor.constraint(equalTo: wrap.bottomAnchor),
+                    wrap.heightAnchor.constraint(equalToConstant: 1.0 / UIScreen.main.scale)
+                ])
+                stack.addArrangedSubview(wrap)
+            }
+        }
+        return card
+    }
+    
+    private func makeMenuRow(title: String, systemImage: String, color: UIColor, section: EblanSettingsSection, showStatus: Bool) -> UIControl {
+        let control = UIControl()
+        control.translatesAutoresizingMaskIntoConstraints = false
+        control.heightAnchor.constraint(equalToConstant: 54.0).isActive = true
+        
+        let iconBg = UIView()
+        iconBg.translatesAutoresizingMaskIntoConstraints = false
+        iconBg.backgroundColor = color
+        iconBg.layer.cornerRadius = 10.0
+        
+        let icon = UIImageView(image: UIImage(systemName: systemImage))
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.tintColor = .white
+        icon.contentMode = .scaleAspectFit
+        iconBg.addSubview(icon)
+        
+        let label = UILabel()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.text = title
+        label.font = UIFont.systemFont(ofSize: 17.0, weight: .regular)
+        label.textColor = .white
+        
+        let status = UILabel()
+        status.translatesAutoresizingMaskIntoConstraints = false
+        status.font = UIFont.systemFont(ofSize: 14.0)
+        status.textColor = UIColor.white.withAlphaComponent(0.45)
+        status.textAlignment = .right
+        if showStatus {
+            status.text = EblanGhostMode.isEnabled ? "вкл" : "выкл"
+        }
+        
+        let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
+        chevron.translatesAutoresizingMaskIntoConstraints = false
+        chevron.tintColor = UIColor.white.withAlphaComponent(0.35)
+        chevron.contentMode = .scaleAspectFit
+        
+        control.addSubview(iconBg)
+        control.addSubview(label)
+        control.addSubview(status)
+        control.addSubview(chevron)
+        
+        NSLayoutConstraint.activate([
+            iconBg.leadingAnchor.constraint(equalTo: control.leadingAnchor, constant: 14.0),
+            iconBg.centerYAnchor.constraint(equalTo: control.centerYAnchor),
+            iconBg.widthAnchor.constraint(equalToConstant: 30.0),
+            iconBg.heightAnchor.constraint(equalToConstant: 30.0),
+            icon.centerXAnchor.constraint(equalTo: iconBg.centerXAnchor),
+            icon.centerYAnchor.constraint(equalTo: iconBg.centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 16.0),
+            icon.heightAnchor.constraint(equalToConstant: 16.0),
+            label.leadingAnchor.constraint(equalTo: iconBg.trailingAnchor, constant: 12.0),
+            label.centerYAnchor.constraint(equalTo: control.centerYAnchor),
+            chevron.trailingAnchor.constraint(equalTo: control.trailingAnchor, constant: -14.0),
+            chevron.centerYAnchor.constraint(equalTo: control.centerYAnchor),
+            chevron.widthAnchor.constraint(equalToConstant: 12.0),
+            status.trailingAnchor.constraint(equalTo: chevron.leadingAnchor, constant: -8.0),
+            status.centerYAnchor.constraint(equalTo: control.centerYAnchor),
+            status.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 8.0)
+        ])
+        
+        control.addAction(UIAction { [weak self] _ in
+            self?.openSection(section)
+        }, for: .touchUpInside)
+        return control
+    }
+    
+    private func openSection(_ section: EblanSettingsSection) {
+        let controller = EblanSettingsSectionController(section: section, context: self.context)
+        self.navigationController?.pushViewController(controller, animated: true)
+    }
+    
+    @objc private func donePressed() {
+        self.dismiss(animated: true, completion: nil)
+    }
+}
+
+private enum EblanSettingsSection {
+    case ghost
+    case chats
+    case grok
+    case appearance
+    case client
+}
+
+private final class EblanGradientView: UIView {
+    override class var layerClass: AnyClass {
+        return CAGradientLayer.self
+    }
+    
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        if let gradient = self.layer as? CAGradientLayer {
+            gradient.colors = [
+                UIColor(red: 0.45, green: 0.20, blue: 0.95, alpha: 1.0).cgColor,
+                UIColor(red: 0.28, green: 0.10, blue: 0.70, alpha: 1.0).cgColor
+            ]
+            gradient.startPoint = CGPoint(x: 0.0, y: 0.0)
+            gradient.endPoint = CGPoint(x: 1.0, y: 1.0)
+        }
+    }
+    
+    required init?(coder: NSCoder) {
+        return nil
+    }
+}
+
+/// Detail pages for each EblanGramm settings group.
+final class EblanSettingsSectionController: UIViewController, UITextFieldDelegate, PHPickerViewControllerDelegate {
+    private let section: EblanSettingsSection
+    private let context: AccountContext?
+    private let ghostSwitch = UISwitch()
+    private let keepDeletedSwitch = UISwitch()
+    private let saveProtectedSwitch = UISwitch()
+    private let premiumSwitch = UISwitch()
+    private let levelField = UITextField()
+    private let starsField = UITextField()
+    private let tonField = UITextField()
+    private let fragmentField = UITextField()
+    private let backgroundAlphaSlider = UISlider()
+    private let statusLabel = UILabel()
+    private var pickerPurpose: EblanPickerPurpose = .profileBackground
+    private var disposable: Disposable?
+    
+    init(section: EblanSettingsSection, context: AccountContext?) {
+        self.section = section
+        self.context = context
+        super.init(nibName: nil, bundle: nil)
+    }
+    
+    required init?(coder: NSCoder) {
+        return nil
+    }
+    
+    deinit {
+        self.disposable?.dispose()
+    }
+    
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        self.overrideUserInterfaceStyle = .dark
+        self.view.backgroundColor = UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1.0)
+        self.navigationController?.navigationBar.tintColor = .white
+        self.navigationController?.navigationBar.titleTextAttributes = [.foregroundColor: UIColor.white]
+        
+        switch self.section {
+        case .ghost:
+            self.title = "Призрак и приватность"
+        case .chats:
+            self.title = "Чаты и сообщения"
+        case .grok:
+            self.title = "Grok и ИИ"
+        case .appearance:
+            self.title = "Оформление"
+        case .client:
+            self.title = "Клиент"
+        }
         
         let scrollView = UIScrollView()
         scrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -75,89 +402,86 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
             stack.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor, constant: 16.0),
             stack.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor, constant: -16.0),
             stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 16.0),
-            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -16.0),
+            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -24.0),
             stack.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor, constant: -32.0)
         ])
         
-        self.ghostSwitch.isOn = EblanGhostMode.isEnabled
-        self.ghostSwitch.addTarget(self, action: #selector(self.ghostChanged), for: .valueChanged)
-        stack.addArrangedSubview(self.makeSwitchRow(title: "Режим призрака", subtitle: "Не отправлять «прочитано», «печатает» и «в сети»", control: self.ghostSwitch))
-        
-        let keepDeleted = UserDefaults.standard.object(forKey: "eblan_keep_deleted") as? Bool ?? true
-        self.keepDeletedSwitch.isOn = keepDeleted
-        self.keepDeletedSwitch.addTarget(self, action: #selector(self.keepDeletedChanged), for: .valueChanged)
-        stack.addArrangedSubview(self.makeSwitchRow(title: "Сохранять удалённые сообщения", subtitle: "Показывать их с пометкой «удалено»", control: self.keepDeletedSwitch))
-        
-        self.saveProtectedSwitch.isOn = EblanFeatures.saveProtectedMedia
-        self.saveProtectedSwitch.addTarget(self, action: #selector(self.saveProtectedChanged), for: .valueChanged)
-        stack.addArrangedSubview(self.makeSwitchRow(title: "Сохранять из запрещённых чатов", subtitle: "Каналы и группы с запретом копирования: Save / Share / Copy. Не трогает самоуничтожающиеся фото.", control: self.saveProtectedSwitch))
-        
-        let header = UILabel()
-        header.text = "Мой профиль (только на этом устройстве)"
-        header.font = UIFont.preferredFont(forTextStyle: .footnote)
-        header.textColor = UIColor.secondaryLabel
-        header.numberOfLines = 0
-        stack.addArrangedSubview(header)
-        
-        self.configure(field: self.levelField, placeholder: "Уровень, например 50", keyboard: .numberPad, value: EblanProfileOverrides.level.map { String($0) })
-        self.configure(field: self.starsField, placeholder: "Баланс Stars, например 100000", keyboard: .decimalPad, value: EblanProfileOverrides.starsBalance.map { EblanSettingsViewController.format($0) })
-        self.configure(field: self.tonField, placeholder: "Баланс TON, например 25.5", keyboard: .decimalPad, value: EblanProfileOverrides.tonBalance.map { EblanSettingsViewController.format($0) })
-        stack.addArrangedSubview(self.levelField)
-        stack.addArrangedSubview(self.starsField)
-        stack.addArrangedSubview(self.tonField)
-        
-        stack.addArrangedSubview(self.makeButton(title: "Сохранить значения", action: #selector(self.savePressed)))
-        stack.addArrangedSubview(self.makeButton(title: "Сбросить значения", action: #selector(self.resetPressed)))
-        stack.addArrangedSubview(self.makeButton(title: "Выбрать фон профиля (фото или видео)", action: #selector(self.pickBackgroundPressed)))
-        stack.addArrangedSubview(self.makeButton(title: "Убрать фон профиля", action: #selector(self.removeBackgroundPressed)))
-        
-        self.premiumSwitch.isOn = EblanFeatures.premiumVisual
-        self.premiumSwitch.addTarget(self, action: #selector(self.premiumChanged), for: .valueChanged)
-        stack.addArrangedSubview(self.makeSwitchRow(title: "Telegram Premium (визуально)", subtitle: "Значок и вид Premium у моего аккаунта только на этом устройстве. Серверные Premium-функции не появятся.", control: self.premiumSwitch))
-        
         let lastTitle = EblanFeatures.lastOpenedPeerTitle ?? "—"
         
-        stack.addArrangedSubview(self.makeHeader("Подарки (видны только мне)"))
-        stack.addArrangedSubview(self.makeButton(title: "Подарить emoji-подарок себе", action: #selector(self.giftSelfPressed)))
-        stack.addArrangedSubview(self.makeButton(title: "Подарить emoji последнему профилю: \(lastTitle)", action: #selector(self.giftLastPressed)))
-        self.configure(field: self.fragmentField, placeholder: "Ссылка Fragment / slug подарка", keyboard: .URL, value: nil)
-        self.fragmentField.autocapitalizationType = .none
-        self.fragmentField.autocorrectionType = .no
-        stack.addArrangedSubview(self.fragmentField)
-        stack.addArrangedSubview(self.makeButton(title: "Выдать Fragment-подарок себе", action: #selector(self.fragmentSelfPressed)))
-        stack.addArrangedSubview(self.makeButton(title: "Выдать Fragment последнему: \(lastTitle)", action: #selector(self.fragmentLastPressed)))
-        stack.addArrangedSubview(self.makeButton(title: "Убрать мои подарки", action: #selector(self.clearSelfGiftsPressed)))
-        stack.addArrangedSubview(self.makeButton(title: "Убрать подарки у: \(lastTitle)", action: #selector(self.clearLastGiftsPressed)))
-        
-        stack.addArrangedSubview(self.makeHeader("Аватарки (видны только мне)"))
-        stack.addArrangedSubview(self.makeButton(title: "Своё фото на аватар: \(lastTitle)", action: #selector(self.avatarLastPressed)))
-        stack.addArrangedSubview(self.makeButton(title: "Своё фото на мой аватар", action: #selector(self.avatarSelfPressed)))
-        stack.addArrangedSubview(self.makeButton(title: "Вернуть аватар: \(lastTitle)", action: #selector(self.removeAvatarLastPressed)))
-        stack.addArrangedSubview(self.makeButton(title: "Вернуть мой аватар", action: #selector(self.removeAvatarSelfPressed)))
-        
-        stack.addArrangedSubview(self.makeHeader("Фон списка чатов, выбора чата и настроек"))
-        stack.addArrangedSubview(self.makeButton(title: "Выбрать фото для фона", action: #selector(self.pickUIBackgroundPressed)))
-        stack.addArrangedSubview(self.makeButton(title: "Убрать фон", action: #selector(self.removeUIBackgroundPressed)))
-        let alphaLabel = UILabel()
-        alphaLabel.text = "Яркость фона (слабее — текст читается лучше)"
-        alphaLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
-        alphaLabel.textColor = UIColor.secondaryLabel
-        alphaLabel.numberOfLines = 0
-        stack.addArrangedSubview(alphaLabel)
-        self.backgroundAlphaSlider.minimumValue = 0.05
-        self.backgroundAlphaSlider.maximumValue = 0.6
-        self.backgroundAlphaSlider.value = Float(EblanFeatures.uiBackgroundAlpha)
-        self.backgroundAlphaSlider.addTarget(self, action: #selector(self.backgroundAlphaChanged), for: .valueChanged)
-        stack.addArrangedSubview(self.backgroundAlphaSlider)
-        
-        stack.addArrangedSubview(self.makeHeader("Ещё"))
-        stack.addArrangedSubview(self.makeButton(title: "Плагины (JavaScript)", action: #selector(self.pluginsPressed)))
-        stack.addArrangedSubview(self.makeButton(title: "Grok (чат с ИИ)", action: #selector(self.grokPressed)))
+        switch self.section {
+        case .ghost:
+            self.ghostSwitch.isOn = EblanGhostMode.isEnabled
+            self.ghostSwitch.addTarget(self, action: #selector(self.ghostChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Режим призрака", subtitle: "Не отправлять «прочитано», «печатает» и «в сети»", control: self.ghostSwitch))
+        case .chats:
+            let keepDeleted = UserDefaults.standard.object(forKey: "eblan_keep_deleted") as? Bool ?? true
+            self.keepDeletedSwitch.isOn = keepDeleted
+            self.keepDeletedSwitch.addTarget(self, action: #selector(self.keepDeletedChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Сохранять удалённые сообщения", subtitle: "Показывать их с пометкой «удалено»", control: self.keepDeletedSwitch))
+            
+            self.saveProtectedSwitch.isOn = EblanFeatures.saveProtectedMedia
+            self.saveProtectedSwitch.addTarget(self, action: #selector(self.saveProtectedChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Сохранять из запрещённых чатов", subtitle: "Каналы и группы с запретом копирования: Save / Share / Copy. Самоуничтожающиеся фото не обходим.", control: self.saveProtectedSwitch))
+        case .grok:
+            stack.addArrangedSubview(self.makeButton(title: "Открыть чаты Grok", action: #selector(self.grokPressed)))
+            stack.addArrangedSubview(self.note("История, несколько чатов и фон — внутри Grok. Ключ xAI вводится там же и хранится в связке ключей."))
+        case .appearance:
+            self.premiumSwitch.isOn = EblanFeatures.premiumVisual
+            self.premiumSwitch.addTarget(self, action: #selector(self.premiumChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Telegram Premium (визуально)", subtitle: "Только вид Premium на этом устройстве", control: self.premiumSwitch))
+            
+            stack.addArrangedSubview(self.makeHeader("Профиль"))
+            self.configure(field: self.levelField, placeholder: "Уровень, например 50", keyboard: .numberPad, value: EblanProfileOverrides.level.map { String($0) })
+            self.configure(field: self.starsField, placeholder: "Баланс Stars", keyboard: .decimalPad, value: EblanProfileOverrides.starsBalance.map { EblanSettingsSectionController.format($0) })
+            self.configure(field: self.tonField, placeholder: "Баланс TON", keyboard: .decimalPad, value: EblanProfileOverrides.tonBalance.map { EblanSettingsSectionController.format($0) })
+            stack.addArrangedSubview(self.levelField)
+            stack.addArrangedSubview(self.starsField)
+            stack.addArrangedSubview(self.tonField)
+            stack.addArrangedSubview(self.makeButton(title: "Сохранить значения", action: #selector(self.savePressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Сбросить значения", action: #selector(self.resetPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Фон профиля (фото или видео)", action: #selector(self.pickBackgroundPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Убрать фон профиля", action: #selector(self.removeBackgroundPressed)))
+            
+            stack.addArrangedSubview(self.makeHeader("Подарки (только у тебя)"))
+            stack.addArrangedSubview(self.makeButton(title: "Emoji-подарок себе", action: #selector(self.giftSelfPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Emoji последнему профилю: \(lastTitle)", action: #selector(self.giftLastPressed)))
+            self.configure(field: self.fragmentField, placeholder: "Ссылка Fragment / slug", keyboard: .URL, value: nil)
+            self.fragmentField.autocapitalizationType = .none
+            self.fragmentField.autocorrectionType = .no
+            stack.addArrangedSubview(self.fragmentField)
+            stack.addArrangedSubview(self.makeButton(title: "Fragment-подарок себе", action: #selector(self.fragmentSelfPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Fragment последнему: \(lastTitle)", action: #selector(self.fragmentLastPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Убрать мои подарки", action: #selector(self.clearSelfGiftsPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Убрать подарки у: \(lastTitle)", action: #selector(self.clearLastGiftsPressed)))
+            
+            stack.addArrangedSubview(self.makeHeader("Аватарки"))
+            stack.addArrangedSubview(self.makeButton(title: "Своё фото на аватар: \(lastTitle)", action: #selector(self.avatarLastPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Своё фото на мой аватар", action: #selector(self.avatarSelfPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Вернуть аватар: \(lastTitle)", action: #selector(self.removeAvatarLastPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Вернуть мой аватар", action: #selector(self.removeAvatarSelfPressed)))
+            
+            stack.addArrangedSubview(self.makeHeader("Фон списка чатов и настроек"))
+            stack.addArrangedSubview(self.makeButton(title: "Выбрать фото для фона", action: #selector(self.pickUIBackgroundPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Убрать фон", action: #selector(self.removeUIBackgroundPressed)))
+            let alphaLabel = UILabel()
+            alphaLabel.text = "Яркость фона"
+            alphaLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
+            alphaLabel.textColor = UIColor.secondaryLabel
+            stack.addArrangedSubview(alphaLabel)
+            self.backgroundAlphaSlider.minimumValue = 0.05
+            self.backgroundAlphaSlider.maximumValue = 0.6
+            self.backgroundAlphaSlider.value = Float(EblanFeatures.uiBackgroundAlpha)
+            self.backgroundAlphaSlider.addTarget(self, action: #selector(self.backgroundAlphaChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.backgroundAlphaSlider)
+        case .client:
+            stack.addArrangedSubview(self.makeButton(title: "Плагины (JavaScript)", action: #selector(self.pluginsPressed)))
+            stack.addArrangedSubview(self.note("Плагины — локальные .js без сети и UI. Пример выключен по умолчанию."))
+        }
         
         self.statusLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
         self.statusLabel.textColor = UIColor.secondaryLabel
         self.statusLabel.numberOfLines = 0
-        self.statusLabel.text = "Изменения видны после повторного открытия профиля или перезапуска. Другие люди этого не видят. «Последний открытый профиль» — тот, что ты открывал последним перед входом сюда."
+        self.statusLabel.text = "Всё только на этом устройстве. Другие люди этого не видят."
         stack.addArrangedSubview(self.statusLabel)
     }
     
@@ -165,22 +489,93 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
         let header = UILabel()
         header.text = text
         header.font = UIFont.preferredFont(forTextStyle: .headline)
+        header.textColor = .white
         header.numberOfLines = 0
         return header
     }
     
-    // MARK: Premium
+    private func note(_ text: String) -> UILabel {
+        let label = UILabel()
+        label.text = text
+        label.font = UIFont.preferredFont(forTextStyle: .footnote)
+        label.textColor = UIColor.secondaryLabel
+        label.numberOfLines = 0
+        return label
+    }
+    
+    private func makeSwitchRow(title: String, subtitle: String, control: UISwitch) -> UIView {
+        let titleLabel = UILabel()
+        titleLabel.text = title
+        titleLabel.font = UIFont.preferredFont(forTextStyle: .body)
+        titleLabel.textColor = .white
+        titleLabel.numberOfLines = 0
+        let subtitleLabel = UILabel()
+        subtitleLabel.text = subtitle
+        subtitleLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
+        subtitleLabel.textColor = UIColor.secondaryLabel
+        subtitleLabel.numberOfLines = 0
+        let labels = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
+        labels.axis = .vertical
+        labels.spacing = 2.0
+        let row = UIStackView(arrangedSubviews: [labels, control])
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 12.0
+        return row
+    }
+    
+    private func configure(field: UITextField, placeholder: String, keyboard: UIKeyboardType, value: String?) {
+        field.placeholder = placeholder
+        field.keyboardType = keyboard
+        field.borderStyle = .roundedRect
+        field.text = value
+        field.delegate = self
+        field.clearButtonMode = .whileEditing
+        field.overrideUserInterfaceStyle = .dark
+    }
+    
+    private func makeButton(title: String, action: Selector) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setTitle(title, for: .normal)
+        button.contentHorizontalAlignment = .leading
+        button.titleLabel?.numberOfLines = 0
+        button.addTarget(self, action: action, for: .touchUpInside)
+        return button
+    }
+    
+    private static func format(_ value: Double) -> String {
+        if value.truncatingRemainder(dividingBy: 1.0) == 0.0 {
+            return String(Int64(value))
+        } else {
+            return String(value)
+        }
+    }
+    
+    @objc private func ghostChanged() {
+        EblanGhostMode.isEnabled = self.ghostSwitch.isOn
+        self.statusLabel.text = "Режим призрака \(self.ghostSwitch.isOn ? "включён" : "выключен")."
+    }
+    
+    @objc private func keepDeletedChanged() {
+        UserDefaults.standard.set(self.keepDeletedSwitch.isOn, forKey: "eblan_keep_deleted")
+    }
+    
+    @objc private func saveProtectedChanged() {
+        EblanFeatures.saveProtectedMedia = self.saveProtectedSwitch.isOn
+        self.statusLabel.text = "Сохранено. Переоткрой галерею/чат, если кнопки не появились сразу."
+    }
     
     @objc private func premiumChanged() {
         EblanFeatures.premiumVisual = self.premiumSwitch.isOn
         self.statusLabel.text = "Сохранено. Перезапусти приложение, чтобы вид Premium обновился везде."
     }
     
-    // MARK: Gifts
+    @objc private func grokPressed() {
+        self.navigationController?.pushViewController(EblanGrokChatsViewController(), animated: true)
+    }
     
-    @objc private func saveProtectedChanged() {
-        EblanFeatures.saveProtectedMedia = self.saveProtectedSwitch.isOn
-        self.statusLabel.text = "Сохранено. Переоткрой галерею/чат, если кнопки не появились сразу."
+    @objc private func pluginsPressed() {
+        self.navigationController?.pushViewController(EblanPluginsViewController(style: .insetGrouped), animated: true)
     }
     
     private func chooseGift(for peerId: Int64?, name: String) {
@@ -188,7 +583,7 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
             self.statusLabel.text = "Сначала открой нужный профиль, потом вернись сюда."
             return
         }
-        let alert = UIAlertController(title: "Подарок для: \(name)", message: "Видно только тебе. Fragment-подарки попадают в сетку профиля.", preferredStyle: .alert)
+        let alert = UIAlertController(title: "Подарок для: \(name)", message: "Видно только тебе", preferredStyle: .alert)
         for emoji in EblanFeatures.availableGiftEmoji {
             alert.addAction(UIAlertAction(title: emoji, style: .default, handler: { [weak self] _ in
                 let gift = EblanLocalGift(id: UUID().uuidString, emoji: emoji, title: emoji, slug: nil, fragmentUrl: nil, uniqueGiftData: nil, createdAt: Int32(Date().timeIntervalSince1970))
@@ -240,10 +635,9 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
             return
         }
         guard let context = self.context else {
-            // Offline fallback: store slug/title without sticker file
             let gift = EblanLocalGift(id: UUID().uuidString, emoji: "🎁", title: slug, slug: slug, fragmentUrl: self.fragmentField.text, uniqueGiftData: nil, createdAt: Int32(Date().timeIntervalSince1970))
             EblanLocalGifts.add(gift, peerId: peerId)
-            self.statusLabel.text = "Сохранён slug \(slug) → \(name) (без анимации, нет контекста аккаунта)."
+            self.statusLabel.text = "Сохранён slug \(slug) → \(name)."
             return
         }
         self.statusLabel.text = "Загружаю подарок \(slug)…"
@@ -261,12 +655,10 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
             } else {
                 let gift = EblanLocalGift(id: UUID().uuidString, emoji: "🎁", title: slug, slug: slug, fragmentUrl: self.fragmentField.text, uniqueGiftData: nil, createdAt: Int32(Date().timeIntervalSince1970))
                 EblanLocalGifts.add(gift, peerId: peerId)
-                self.statusLabel.text = "Не удалось скачать с сервера. Сохранён slug \(slug) как карточка."
+                self.statusLabel.text = "Не удалось скачать с сервера. Сохранён slug \(slug)."
             }
         })
     }
-    
-    // MARK: Avatars and backgrounds (photo picker)
     
     private func presentImagePicker(purpose: EblanPickerPurpose) {
         self.pickerPurpose = purpose
@@ -280,7 +672,7 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
     
     @objc private func avatarLastPressed() {
         guard let peerId = EblanFeatures.lastOpenedPeerId else {
-            self.statusLabel.text = "Сначала открой нужный профиль или чат, потом вернись сюда."
+            self.statusLabel.text = "Сначала открой нужный профиль или чат."
             return
         }
         self.presentImagePicker(purpose: .avatar(peerId))
@@ -316,7 +708,7 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
         if let url = EblanFeatures.uiBackgroundUrl() {
             try? FileManager.default.removeItem(at: url)
         }
-        self.statusLabel.text = "Фон убран. Он исчезнет при следующем открытии экрана."
+        self.statusLabel.text = "Фон убран."
     }
     
     @objc private func backgroundAlphaChanged() {
@@ -343,75 +735,6 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
         }
     }
     
-    // MARK: Other screens
-    
-    @objc private func pluginsPressed() {
-        self.navigationController?.pushViewController(EblanPluginsViewController(style: .insetGrouped), animated: true)
-    }
-    
-    @objc private func grokPressed() {
-        self.navigationController?.pushViewController(EblanGrokViewController(), animated: true)
-    }
-    
-    private static func format(_ value: Double) -> String {
-        if value.truncatingRemainder(dividingBy: 1.0) == 0.0 {
-            return String(Int64(value))
-        } else {
-            return String(value)
-        }
-    }
-    
-    private func makeSwitchRow(title: String, subtitle: String, control: UISwitch) -> UIView {
-        let titleLabel = UILabel()
-        titleLabel.text = title
-        titleLabel.font = UIFont.preferredFont(forTextStyle: .body)
-        titleLabel.numberOfLines = 0
-        let subtitleLabel = UILabel()
-        subtitleLabel.text = subtitle
-        subtitleLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
-        subtitleLabel.textColor = UIColor.secondaryLabel
-        subtitleLabel.numberOfLines = 0
-        let labels = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
-        labels.axis = .vertical
-        labels.spacing = 2.0
-        let row = UIStackView(arrangedSubviews: [labels, control])
-        row.axis = .horizontal
-        row.alignment = .center
-        row.spacing = 12.0
-        return row
-    }
-    
-    private func configure(field: UITextField, placeholder: String, keyboard: UIKeyboardType, value: String?) {
-        field.placeholder = placeholder
-        field.keyboardType = keyboard
-        field.borderStyle = .roundedRect
-        field.text = value
-        field.delegate = self
-        field.clearButtonMode = .whileEditing
-    }
-    
-    private func makeButton(title: String, action: Selector) -> UIButton {
-        let button = UIButton(type: .system)
-        button.setTitle(title, for: .normal)
-        button.contentHorizontalAlignment = .leading
-        button.titleLabel?.numberOfLines = 0
-        button.addTarget(self, action: action, for: .touchUpInside)
-        return button
-    }
-    
-    @objc private func donePressed() {
-        self.view.endEditing(true)
-        self.dismiss(animated: true, completion: nil)
-    }
-    
-    @objc private func ghostChanged() {
-        EblanGhostMode.isEnabled = self.ghostSwitch.isOn
-    }
-    
-    @objc private func keepDeletedChanged() {
-        UserDefaults.standard.set(self.keepDeletedSwitch.isOn, forKey: "eblan_keep_deleted")
-    }
-    
     private func parse(_ field: UITextField) -> Double? {
         guard let text = field.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
             return nil
@@ -427,7 +750,7 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
         EblanProfileOverrides.level = self.parse(self.levelField).map { Int32(min($0, 100000.0)) }
         EblanProfileOverrides.starsBalance = self.parse(self.starsField)
         EblanProfileOverrides.tonBalance = self.parse(self.tonField)
-        self.statusLabel.text = "Сохранено. Откройте профиль заново или перезапустите приложение."
+        self.statusLabel.text = "Сохранено. Открой профиль заново."
     }
     
     @objc private func resetPressed() {
@@ -451,8 +774,8 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
     }
     
     @objc private func removeBackgroundPressed() {
-        EblanSettingsViewController.removeBackgroundFiles()
-        self.statusLabel.text = "Фон убран. Откройте профиль заново."
+        EblanSettingsSectionController.removeBackgroundFiles()
+        self.statusLabel.text = "Фон убран. Открой профиль заново."
     }
     
     @objc private func pickBackgroundPressed() {
@@ -487,12 +810,12 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
                 if let image = object as? UIImage {
                     switch purpose {
                     case let .avatar(peerId):
-                        let scaled = EblanSettingsViewController.scaledImage(image, maxSide: 640.0, square: true)
+                        let scaled = EblanSettingsSectionController.scaledImage(image, maxSide: 640.0, square: true)
                         if let url = EblanFeatures.avatarOverrideUrl(rawPeerId: peerId), let data = scaled.jpegData(compressionQuality: 0.9) {
                             success = (try? data.write(to: url, options: .atomic)) != nil
                         }
                     case .uiBackground:
-                        let scaled = EblanSettingsViewController.scaledImage(image, maxSide: 1600.0, square: false)
+                        let scaled = EblanSettingsSectionController.scaledImage(image, maxSide: 1600.0, square: false)
                         if let url = EblanFeatures.uiBackgroundUrl(), let data = scaled.jpegData(compressionQuality: 0.85) {
                             success = (try? data.write(to: url, options: .atomic)) != nil
                         }
@@ -502,7 +825,7 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
                 }
                 let succeeded = success
                 DispatchQueue.main.async {
-                    self?.statusLabel.text = succeeded ? "Фото сохранено. Перезапусти приложение или открой экран заново." : "Не удалось сохранить фото."
+                    self?.statusLabel.text = succeeded ? "Фото сохранено." : "Не удалось сохранить фото."
                 }
             }
             return
@@ -512,24 +835,24 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
                 var success = false
                 if let url = url {
                     let ext = url.pathExtension.lowercased() == "mp4" ? "mp4" : "mov"
-                    EblanSettingsViewController.removeBackgroundFiles()
+                    EblanSettingsSectionController.removeBackgroundFiles()
                     let destination = supportUrl.appendingPathComponent("eblan-profile-bg." + ext)
                     success = (try? FileManager.default.copyItem(at: url, to: destination)) != nil
                 }
                 DispatchQueue.main.async {
-                    self?.statusLabel.text = success ? "Видео-фон выбран. Откройте профиль заново." : "Не удалось сохранить видео."
+                    self?.statusLabel.text = success ? "Видео-фон выбран." : "Не удалось сохранить видео."
                 }
             }
         } else if provider.canLoadObject(ofClass: UIImage.self) {
             provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
                 var success = false
                 if let image = object as? UIImage, let data = image.jpegData(compressionQuality: 0.9) {
-                    EblanSettingsViewController.removeBackgroundFiles()
+                    EblanSettingsSectionController.removeBackgroundFiles()
                     let destination = supportUrl.appendingPathComponent("eblan-profile-bg.jpg")
                     success = (try? data.write(to: destination)) != nil
                 }
                 DispatchQueue.main.async {
-                    self?.statusLabel.text = success ? "Фото-фон выбран. Откройте профиль заново." : "Не удалось сохранить фото."
+                    self?.statusLabel.text = success ? "Фото-фон выбран." : "Не удалось сохранить фото."
                 }
             }
         }
