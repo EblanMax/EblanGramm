@@ -168,6 +168,11 @@ public func stringForMessageTimestampStatus(
         dateText = "         "
     }
     
+    // EblanGramm: a message the server deleted, kept locally
+    if message.attributes.contains(where: { $0 is DeletedMessageAttribute }) {
+        dateText = "удалено, " + dateText
+    }
+    
     if let repeatPeriod = message.scheduleRepeatPeriod {
         let repeatString: String
         switch repeatPeriod {

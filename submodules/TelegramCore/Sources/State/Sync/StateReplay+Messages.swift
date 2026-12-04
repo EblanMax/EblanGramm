@@ -324,9 +324,46 @@ extension ReplayContext {
         deleteEphemeralMessages(transaction: transaction, peerId: peerId, ids: ids)
     }
     
+    /// EblanGramm: marks the stored cloud messages as deleted instead of removing them. Returns the ids that were
+    /// kept. Secret chats and anything not stored are left to the regular deletion.
+    func eblanMarkMessagesDeleted(_ ids: [MessageId]) -> Set<MessageId> {
+        var kept = Set<MessageId>()
+        if !EblanKeepDeletedMessages.isEnabled {
+            return kept
+        }
+        let now = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
+        for id in ids {
+            if id.peerId.namespace == Namespaces.Peer.SecretChat || id.namespace != Namespaces.Message.Cloud {
+                continue
+            }
+            guard let message = transaction.getMessage(id) else {
+                continue
+            }
+            kept.insert(id)
+            if message.isMarkedDeletedLocally {
+                continue
+            }
+            transaction.updateMessage(id, update: { currentMessage in
+                let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
+                var attributes = currentMessage.attributes
+                attributes.append(DeletedMessageAttribute(deletedAt: now))
+                return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: attributes, media: currentMessage.media))
+            })
+        }
+        return kept
+    }
+    
     func applyDeleteMessagesWithGlobalIds(_ ids: [Int32]) {
         // An id that names no stored message names no chat: the counters that could count it are forgotten.
         let attributed = transaction.messageIdsForGlobalIds(ids).count
+        if EblanKeepDeletedMessages.isEnabled {
+            // EblanGramm: global ids name only cloud messages of private chats and basic groups; keep them, marked.
+            let _ = self.eblanMarkMessagesDeleted(transaction.messageIdsForGlobalIds(ids))
+            if attributed < Set(ids).count {
+                forgetMessageCountersOfUnattributedIds(transaction: transaction)
+            }
+            return
+        }
         var resourceIds: [MediaResourceId] = []
         transaction.deleteMessagesWithGlobalIds(ids, forEachMedia: { media in
             addMessageMediaResourceIdsToRemove(media: media, resourceIds: &resourceIds)
@@ -341,6 +378,11 @@ extension ReplayContext {
     }
     
     func applyDeleteMessages(_ ids: [MessageId]) {
+        let keptIds = self.eblanMarkMessagesDeleted(ids)
+        let ids = ids.filter { !keptIds.contains($0) }
+        if ids.isEmpty {
+            return
+        }
         _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: ids, manualAddMessageThreadStatsDifference: { id, add, remove in
             self.addMessageThreadStatsDifference(threadKey: id, remove: remove, addedMessagePeer: nil, addedMessageId: nil, isOutgoing: false)
         })
