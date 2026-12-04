@@ -771,7 +771,9 @@ private func opportunisticallyTransformOutgoingMedia(network: Network, postbox: 
     return combineLatest(signals)
 }
 
-public func enqueueMessages(account: Account, peerId: PeerId, messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> {
+public func enqueueMessages(account: Account, peerId: PeerId, messages originalMessages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> {
+    // EblanGramm: local JavaScript plugins may change the text of outgoing messages
+    let messages = eblanTransformOutgoingMessages(originalMessages)
     let scheduledBatch = messages.allSatisfy { message in
         message.attributes.contains { attribute in
             guard let schedule = attribute as? OutgoingScheduleInfoMessageAttribute else { return false }

@@ -87,6 +87,8 @@ struct ReplayPrepass {
                         if case let .Id(id) = message.id {
                             if message.flags.contains(.Incoming) {
                                 addedOperationIncomingMessageIds.append(id)
+                                // EblanGramm: let local plugins see incoming text (read only)
+                                EblanPlugins.notifyIncoming(text: message.text, peerId: id.peerId.toInt64())
                                 if let authorId = message.authorId {
                                     var isAutomatic = false
                                     for attribute in message.attributes {
