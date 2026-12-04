@@ -260,6 +260,11 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 4, text: presentationData.strings.Settings_ChatFolders, icon: PresentationResourcesSettings.chatFolders, action: {
         interaction.openSettings(.chatFolders)
     }))
+    // EblanGramm: ghost mode toggle (read receipts, typing and online status are not sent)
+    items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 90, label: .text(EblanGhostMode.isEnabled ? "Вкл" : "Выкл"), text: "Режим призрака", icon: PresentationResourcesSettings.security, action: {
+        EblanGhostMode.isEnabled = !EblanGhostMode.isEnabled
+        interaction.requestLayout(false)
+    }))
     
     let notificationsWarning: Bool
     if let settings = data.globalSettings {
