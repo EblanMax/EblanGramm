@@ -1473,6 +1473,13 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             self.currentStarRating = nil
             self.currentPendingStarRating = nil
         }
+        
+        // EblanGramm: local level override for the own profile (display only)
+        if let overrideLevel = EblanProfileOverrides.level, let ownPeer = peer, ownPeer.id == self.context.account.peerId {
+            let overrideLevelStars = Int64(overrideLevel) * 1000
+            self.currentStarRating = TelegramStarRating(level: overrideLevel, currentLevelStars: overrideLevelStars, stars: overrideLevelStars + 500, nextLevelStars: overrideLevelStars + 1000)
+            self.currentPendingStarRating = nil
+        }
 
         #if DEBUG && false
         if "".isEmpty {
