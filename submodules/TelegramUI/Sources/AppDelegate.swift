@@ -65,6 +65,27 @@ import AlertComponent
 
 private let handleVoipNotifications = false
 
+// EblanGramm: a re-signing service may rewrite the bundle id and drop the App Group entitlement.
+private func eblanBaseAppBundleId() -> String {
+    var bundleId = Bundle.main.bundleIdentifier ?? "com.eblan.gramm"
+    for suffix in [".Share", ".NotificationService", ".NotificationContent", ".SiriIntents", ".Widget", ".BroadcastUpload", ".WidgetRuntime"] {
+        if bundleId.hasSuffix(suffix) {
+            bundleId = String(bundleId.dropLast(suffix.count))
+            break
+        }
+    }
+    return bundleId
+}
+
+private func eblanFallbackAppGroupUrl() -> URL? {
+    guard let supportUrl = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+        return nil
+    }
+    let url = supportUrl.appendingPathComponent("eblan-appgroup", isDirectory: true)
+    try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: nil)
+    return url
+}
+
 private func isTonTransferUrl(_ url: URL) -> Bool {
     return url.scheme?.lowercased() == "ton" && url.host?.lowercased() == "transfer"
         && WalletContext.transferAddress(from: url.absoluteString) != nil
@@ -304,11 +325,13 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             return existingSession
         }
         
-        let baseAppBundleId = Bundle.main.bundleIdentifier!
+        let baseAppBundleId = eblanBaseAppBundleId()
         let appGroupName = "group.\(baseAppBundleId)"
 
         let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
-        configuration.sharedContainerIdentifier = appGroupName
+        if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName) != nil {
+            configuration.sharedContainerIdentifier = appGroupName
+        }
         configuration.isDiscretionary = false
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
         self.urlSessions.append(session)
@@ -559,12 +582,12 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         
         let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "unknown"
         
-        let baseAppBundleId = Bundle.main.bundleIdentifier!
+        let baseAppBundleId = eblanBaseAppBundleId()
         let appGroupName = "group.\(baseAppBundleId)"
-        try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService), privateAccessGroup: {
+        let _ = try? PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService), privateAccessGroup: {
             BuildConfig.keychainAccessGroup(baseAppBundleId: baseAppBundleId)
         })
-        let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
+        let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName) ?? eblanFallbackAppGroupUrl()
         
         let buildConfig = BuildConfig(baseAppBundleId: baseAppBundleId)
         self.buildConfig = buildConfig
@@ -1933,7 +1956,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     private var backgroundUploadResultSubscribers: [String: Bag<(String?) -> Void>] = [:]
     
     func uploadInBackround(postbox: Postbox, resource: MediaResource) -> Signal<String?, NoError> {
-        let baseAppBundleId = Bundle.main.bundleIdentifier!
+        let baseAppBundleId = eblanBaseAppBundleId()
         let session = self.urlSession(identifier: "\(baseAppBundleId).backroundSession")
         
         let signal = Signal<Never, NoError> { subscriber in
@@ -2006,7 +2029,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     private func addBackgroundUploadTask(id: String, path: String) {
-        let baseAppBundleId = Bundle.main.bundleIdentifier!
+        let baseAppBundleId = eblanBaseAppBundleId()
         let session = self.urlSession(identifier: "\(baseAppBundleId).backroundSession")
         
         let fileName = "upload-\(UInt32.random(in: 0 ... UInt32.max))"
@@ -2061,7 +2084,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     private func addBackgroundDownloadTask() {
-        let baseAppBundleId = Bundle.main.bundleIdentifier!
+        let baseAppBundleId = eblanBaseAppBundleId()
         let session = self.urlSession(identifier: "\(baseAppBundleId).backroundSession")
 
         var request = URLRequest(url: URL(string: "https://example.com/\(UInt64.random(in: 0 ... UInt64.max))")!)
