@@ -28,6 +28,10 @@ public enum PeerAvatarImageType {
 }
 
 public func peerAvatarImageData(postbox: Postbox, peerReference: PeerReference?, authorOfMessage: MessageReference?, representation: TelegramMediaImageRepresentation?, synchronousLoad: Bool) -> Signal<(Data, PeerAvatarImageType)?, NoError>? {
+    // EblanGramm: a local avatar picked by the user for this chat (visible only on this device)
+    if let peerReference = peerReference, let overrideData = EblanFeatures.avatarOverrideData(peerId: peerReference.id) {
+        return .single((overrideData, .complete))
+    }
     if let smallProfileImage = representation {
         let resourceData = postbox.mediaBox.resourceData(smallProfileImage.resource, attemptSynchronously: synchronousLoad)
         let imageData = resourceData

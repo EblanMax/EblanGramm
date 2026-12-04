@@ -245,7 +245,8 @@ public extension Peer {
     var isPremium: Bool {
         switch self {
         case let user as TelegramUser:
-            return user.flags.contains(.isPremium)
+            // EblanGramm: optional local premium look for the own account
+            return user.flags.contains(.isPremium) || EblanFeatures.isPremiumVisual(peerId: user.id)
         default:
             return false
         }
