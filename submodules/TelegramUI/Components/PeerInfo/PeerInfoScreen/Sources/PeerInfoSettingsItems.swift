@@ -260,6 +260,10 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 4, text: presentationData.strings.Settings_ChatFolders, icon: PresentationResourcesSettings.chatFolders, action: {
         interaction.openSettings(.chatFolders)
     }))
+    // EblanGramm: settings screen (ghost mode, keep deleted, local profile overrides)
+    items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 91, text: "EblanGramm", icon: PresentationResourcesSettings.appearance, action: {
+        EblanSettingsViewController.present()
+    }))
     // EblanGramm: ghost mode toggle (read receipts, typing and online status are not sent)
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 90, label: .text(EblanGhostMode.isEnabled ? "Вкл" : "Выкл"), text: "Режим призрака", icon: PresentationResourcesSettings.security, action: {
         EblanGhostMode.isEnabled = !EblanGhostMode.isEnabled
