@@ -7365,6 +7365,9 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
         self.validLayout = (layout, navigationHeight)
         
         self.controllerNode.containerLayoutUpdated(layout: layout, navigationHeight: navigationHeight, transition: transition)
+        if self.isSettings {
+            EblanUIBackground.apply(to: self.view)
+        }
     }
     
     override public func tabBarItemHasDoubleTapAction() -> Bool {

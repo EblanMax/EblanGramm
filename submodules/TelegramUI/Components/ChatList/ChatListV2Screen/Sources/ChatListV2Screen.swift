@@ -376,6 +376,7 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
         let wasInVoiceOver = self.currentContainerLayout?.inVoiceOver ?? false
         self.currentContainerLayout = layout
         super.containerLayoutUpdated(layout, transition: transition)
+        EblanUIBackground.apply(to: self.view)
         // VoiceOver turned on or off: the list goes to its top (CLC:3048-3050).
         if layout.inVoiceOver != wasInVoiceOver {
             self.scrollContentToTop()

@@ -495,6 +495,7 @@ public final class PeerSelectionControllerImpl: ViewController, PeerSelectionCon
         self.validLayout = layout
         
         super.containerLayoutUpdated(layout, transition: transition)
+        EblanUIBackground.apply(to: self.view)
         
         self.peerSelectionNode.containerLayoutUpdated(layout, navigationBarHeight: self.cleanNavigationHeight, actualNavigationBarHeight: self.navigationLayout(layout: layout).navigationFrame.maxY, transition: transition)
         

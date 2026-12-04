@@ -3071,6 +3071,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
     
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
         super.containerLayoutUpdated(layout, transition: transition)
+        EblanUIBackground.apply(to: self.view)
         
         let wasInVoiceOver = self.validLayout?.inVoiceOver ?? false
         

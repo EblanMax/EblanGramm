@@ -122,6 +122,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     let backgroundBannerView: UIView
     let backgroundCover = ComponentView<Empty>()
     let eblanBackgroundView = EblanProfileBackgroundView(frame: CGRect())
+    let eblanGiftsLabel = UILabel()
     let giftsCover = ComponentView<Empty>()
     var didSetupBackgroundCover = false
     let buttonsContainerNode: SparseNode
@@ -2022,6 +2023,33 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         let _ = apparentAvatarListFrame
         transition.updateFrameAdditive(node: self.avatarListNode, frame: CGRect(origin: apparentAvatarFrame.center, size: CGSize()))
         transition.updateFrameAdditive(node: self.avatarOverlayNode, frame: CGRect(origin: apparentAvatarFrame.center, size: CGSize()))
+        
+        // EblanGramm: local (visual only) gifts next to the avatar, plus remember the last opened profile
+        if let eblanPeer = peer {
+            if eblanPeer.id != self.context.account.peerId {
+                EblanFeatures.setLastOpenedPeer(id: eblanPeer.id.toInt64(), title: eblanPeer.debugDisplayTitle)
+            }
+            let eblanGifts = EblanFeatures.gifts(peerId: eblanPeer.id.toInt64())
+            if !eblanGifts.isEmpty && !self.isAvatarExpanded {
+                if self.eblanGiftsLabel.superview == nil {
+                    self.eblanGiftsLabel.isUserInteractionEnabled = false
+                    self.eblanGiftsLabel.numberOfLines = 2
+                    self.eblanGiftsLabel.font = UIFont.systemFont(ofSize: 22.0)
+                    self.view.addSubview(self.eblanGiftsLabel)
+                }
+                let eblanShown = eblanGifts.suffix(8)
+                self.eblanGiftsLabel.text = eblanShown.joined(separator: "")
+                let eblanLabelWidth: CGFloat = 4.0 * 30.0
+                let eblanLabelHeight: CGFloat = eblanShown.count > 4 ? 60.0 : 30.0
+                self.eblanGiftsLabel.frame = CGRect(x: apparentAvatarFrame.maxX + 10.0, y: apparentAvatarFrame.midY - eblanLabelHeight / 2.0, width: eblanLabelWidth, height: eblanLabelHeight)
+                self.eblanGiftsLabel.alpha = max(0.0, 1.0 - titleCollapseFraction * 2.0)
+                self.eblanGiftsLabel.isHidden = false
+            } else {
+                self.eblanGiftsLabel.isHidden = true
+            }
+        } else {
+            self.eblanGiftsLabel.isHidden = true
+        }
         
         var avatarListContainerFrame: CGRect
         let avatarListContainerScale: CGFloat
