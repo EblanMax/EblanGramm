@@ -51,16 +51,24 @@ public enum EblanFeatures {
     
     // MARK: Local avatars
     
-    public static func avatarOverrideUrl(peerId: PeerId) -> URL? {
+    public static func avatarOverrideUrl(rawPeerId: Int64) -> URL? {
         guard let directory = supportDirectory()?.appendingPathComponent("eblan-avatars", isDirectory: true) else {
             return nil
         }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
-        return directory.appendingPathComponent("avatar-\(peerId.toInt64()).jpg")
+        return directory.appendingPathComponent("avatar-\(rawPeerId).jpg")
+    }
+    
+    public static func avatarOverrideUrl(peerId: PeerId) -> URL? {
+        return avatarOverrideUrl(rawPeerId: peerId.toInt64())
     }
     
     public static func avatarOverrideData(peerId: PeerId) -> Data? {
-        guard let url = avatarOverrideUrl(peerId: peerId), FileManager.default.fileExists(atPath: url.path) else {
+        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let url = support.appendingPathComponent("eblan-avatars", isDirectory: true).appendingPathComponent("avatar-\(peerId.toInt64()).jpg")
+        guard FileManager.default.fileExists(atPath: url.path) else {
             return nil
         }
         return try? Data(contentsOf: url)
