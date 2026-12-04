@@ -264,6 +264,10 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 91, text: "EblanGramm", icon: PresentationResourcesSettings.appearance, action: {
         EblanSettingsViewController.present()
     }))
+    // EblanGramm: Grok chat (xAI API, key typed in by the user)
+    items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 92, text: "Grok", icon: PresentationResourcesSettings.aiTools, action: {
+        EblanGrokViewController.present()
+    }))
     // EblanGramm: ghost mode toggle (read receipts, typing and online status are not sent)
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 90, label: .text(EblanGhostMode.isEnabled ? "Вкл" : "Выкл"), text: "Режим призрака", icon: PresentationResourcesSettings.security, action: {
         EblanGhostMode.isEnabled = !EblanGhostMode.isEnabled

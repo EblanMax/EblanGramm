@@ -69,6 +69,41 @@ jobs:
           python3 build-system/eblan-fake-profiles.py build-system/fake-codesigning codesigning/profiles "$TEAM_ID" "$BUNDLE_ID"
           python3 build-system/Make/ImportCertificates.py --path codesigning/certs
 
+      - name: Optional custom app icon (eblan-assets/AppIcon.png)
+        working-directory: /Users/Shared/telegram-ios
+        run: |
+          if [ ! -f eblan-assets/AppIcon.png ]; then
+            echo "No eblan-assets/AppIcon.png, keeping the standard icon"
+            exit 0
+          fi
+          ICON_DIR=Telegram/Telegram-iOS/Telegram.icon
+          if ! sips -s format png -z 1024 1024 eblan-assets/AppIcon.png --out /tmp/eblan-appicon.png; then
+            echo "Could not convert the icon, keeping the standard icon"
+            exit 0
+          fi
+          rm -rf "$ICON_DIR/Assets"
+          mkdir -p "$ICON_DIR/Assets"
+          cp /tmp/eblan-appicon.png "$ICON_DIR/Assets/AppIcon.png"
+          cat > "$ICON_DIR/icon.json" <<'JSON'
+          {
+            "groups" : [
+              {
+                "layers" : [
+                  {
+                    "glass" : false,
+                    "image-name" : "AppIcon.png",
+                    "name" : "AppIcon"
+                  }
+                ]
+              }
+            ],
+            "supported-platforms" : {
+              "squares" : "shared"
+            }
+          }
+          JSON
+          echo "Custom app icon installed"
+
       - name: Restore Bazel cache
         id: bazel-cache
         uses: actions/cache/restore@v4

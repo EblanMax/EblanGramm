@@ -12,6 +12,9 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
     private let starsField = UITextField()
     private let tonField = UITextField()
     private let statusLabel = UILabel()
+    private let premiumSwitch = UISwitch()
+    private let backgroundAlphaSlider = UISlider()
+    private var pickerPurpose: EblanPickerPurpose = .profileBackground
     
     static func present() {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -85,11 +88,195 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
         stack.addArrangedSubview(self.makeButton(title: "Выбрать фон профиля (фото или видео)", action: #selector(self.pickBackgroundPressed)))
         stack.addArrangedSubview(self.makeButton(title: "Убрать фон профиля", action: #selector(self.removeBackgroundPressed)))
         
+        self.premiumSwitch.isOn = EblanFeatures.premiumVisual
+        self.premiumSwitch.addTarget(self, action: #selector(self.premiumChanged), for: .valueChanged)
+        stack.addArrangedSubview(self.makeSwitchRow(title: "Telegram Premium (визуально)", subtitle: "Значок и вид Premium у моего аккаунта только на этом устройстве. Серверные Premium-функции не появятся.", control: self.premiumSwitch))
+        
+        let lastTitle = EblanFeatures.lastOpenedPeerTitle ?? "—"
+        
+        stack.addArrangedSubview(self.makeHeader("Подарки (видны только мне)"))
+        stack.addArrangedSubview(self.makeButton(title: "Подарить подарок себе", action: #selector(self.giftSelfPressed)))
+        stack.addArrangedSubview(self.makeButton(title: "Подарить последнему открытому профилю: \(lastTitle)", action: #selector(self.giftLastPressed)))
+        stack.addArrangedSubview(self.makeButton(title: "Убрать мои подарки", action: #selector(self.clearSelfGiftsPressed)))
+        stack.addArrangedSubview(self.makeButton(title: "Убрать подарки у: \(lastTitle)", action: #selector(self.clearLastGiftsPressed)))
+        
+        stack.addArrangedSubview(self.makeHeader("Аватарки (видны только мне)"))
+        stack.addArrangedSubview(self.makeButton(title: "Своё фото на аватар: \(lastTitle)", action: #selector(self.avatarLastPressed)))
+        stack.addArrangedSubview(self.makeButton(title: "Своё фото на мой аватар", action: #selector(self.avatarSelfPressed)))
+        stack.addArrangedSubview(self.makeButton(title: "Вернуть аватар: \(lastTitle)", action: #selector(self.removeAvatarLastPressed)))
+        stack.addArrangedSubview(self.makeButton(title: "Вернуть мой аватар", action: #selector(self.removeAvatarSelfPressed)))
+        
+        stack.addArrangedSubview(self.makeHeader("Фон списка чатов, выбора чата и настроек"))
+        stack.addArrangedSubview(self.makeButton(title: "Выбрать фото для фона", action: #selector(self.pickUIBackgroundPressed)))
+        stack.addArrangedSubview(self.makeButton(title: "Убрать фон", action: #selector(self.removeUIBackgroundPressed)))
+        let alphaLabel = UILabel()
+        alphaLabel.text = "Яркость фона (слабее — текст читается лучше)"
+        alphaLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
+        alphaLabel.textColor = UIColor.secondaryLabel
+        alphaLabel.numberOfLines = 0
+        stack.addArrangedSubview(alphaLabel)
+        self.backgroundAlphaSlider.minimumValue = 0.05
+        self.backgroundAlphaSlider.maximumValue = 0.6
+        self.backgroundAlphaSlider.value = Float(EblanFeatures.uiBackgroundAlpha)
+        self.backgroundAlphaSlider.addTarget(self, action: #selector(self.backgroundAlphaChanged), for: .valueChanged)
+        stack.addArrangedSubview(self.backgroundAlphaSlider)
+        
+        stack.addArrangedSubview(self.makeHeader("Ещё"))
+        stack.addArrangedSubview(self.makeButton(title: "Плагины (JavaScript)", action: #selector(self.pluginsPressed)))
+        stack.addArrangedSubview(self.makeButton(title: "Grok (чат с ИИ)", action: #selector(self.grokPressed)))
+        
         self.statusLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
         self.statusLabel.textColor = UIColor.secondaryLabel
         self.statusLabel.numberOfLines = 0
-        self.statusLabel.text = "Изменения профиля видны после повторного открытия профиля или перезапуска. Другие люди этого не видят."
+        self.statusLabel.text = "Изменения видны после повторного открытия профиля или перезапуска. Другие люди этого не видят. «Последний открытый профиль» — тот, что ты открывал последним перед входом сюда."
         stack.addArrangedSubview(self.statusLabel)
+    }
+    
+    private func makeHeader(_ text: String) -> UILabel {
+        let header = UILabel()
+        header.text = text
+        header.font = UIFont.preferredFont(forTextStyle: .headline)
+        header.numberOfLines = 0
+        return header
+    }
+    
+    // MARK: Premium
+    
+    @objc private func premiumChanged() {
+        EblanFeatures.premiumVisual = self.premiumSwitch.isOn
+        self.statusLabel.text = "Сохранено. Перезапусти приложение, чтобы вид Premium обновился везде."
+    }
+    
+    // MARK: Gifts
+    
+    private func chooseGift(for peerId: Int64?, name: String) {
+        guard let peerId = peerId else {
+            self.statusLabel.text = "Сначала открой нужный профиль, потом вернись сюда."
+            return
+        }
+        let alert = UIAlertController(title: "Подарок для: \(name)", message: "Видно только тебе", preferredStyle: .alert)
+        for emoji in EblanFeatures.availableGiftEmoji {
+            alert.addAction(UIAlertAction(title: emoji, style: .default, handler: { [weak self] _ in
+                var gifts = EblanFeatures.gifts(peerId: peerId)
+                gifts.append(emoji)
+                if gifts.count > 50 {
+                    gifts.removeFirst(gifts.count - 50)
+                }
+                EblanFeatures.setGifts(peerId: peerId, gifts)
+                self?.statusLabel.text = "Подарено \(emoji) → \(name). Открой профиль заново."
+            }))
+        }
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel, handler: nil))
+        self.present(alert, animated: true, completion: nil)
+    }
+    
+    @objc private func giftSelfPressed() {
+        self.chooseGift(for: EblanFeatures.ownPeerId, name: "я")
+    }
+    
+    @objc private func giftLastPressed() {
+        self.chooseGift(for: EblanFeatures.lastOpenedPeerId, name: EblanFeatures.lastOpenedPeerTitle ?? "профиль")
+    }
+    
+    @objc private func clearSelfGiftsPressed() {
+        if let peerId = EblanFeatures.ownPeerId {
+            EblanFeatures.setGifts(peerId: peerId, [])
+        }
+        self.statusLabel.text = "Мои подарки убраны."
+    }
+    
+    @objc private func clearLastGiftsPressed() {
+        if let peerId = EblanFeatures.lastOpenedPeerId {
+            EblanFeatures.setGifts(peerId: peerId, [])
+        }
+        self.statusLabel.text = "Подарки убраны."
+    }
+    
+    // MARK: Avatars and backgrounds (photo picker)
+    
+    private func presentImagePicker(purpose: EblanPickerPurpose) {
+        self.pickerPurpose = purpose
+        var configuration = PHPickerConfiguration()
+        configuration.selectionLimit = 1
+        configuration.filter = PHPickerFilter.images
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = self
+        self.present(picker, animated: true, completion: nil)
+    }
+    
+    @objc private func avatarLastPressed() {
+        guard let peerId = EblanFeatures.lastOpenedPeerId else {
+            self.statusLabel.text = "Сначала открой нужный профиль или чат, потом вернись сюда."
+            return
+        }
+        self.presentImagePicker(purpose: .avatar(peerId))
+    }
+    
+    @objc private func avatarSelfPressed() {
+        guard let peerId = EblanFeatures.ownPeerId else {
+            return
+        }
+        self.presentImagePicker(purpose: .avatar(peerId))
+    }
+    
+    private func removeAvatar(_ peerId: Int64?) {
+        if let peerId = peerId, let url = EblanFeatures.avatarOverrideUrl(rawPeerId: peerId) {
+            try? FileManager.default.removeItem(at: url)
+        }
+        self.statusLabel.text = "Аватар возвращён. Перезапусти приложение."
+    }
+    
+    @objc private func removeAvatarLastPressed() {
+        self.removeAvatar(EblanFeatures.lastOpenedPeerId)
+    }
+    
+    @objc private func removeAvatarSelfPressed() {
+        self.removeAvatar(EblanFeatures.ownPeerId)
+    }
+    
+    @objc private func pickUIBackgroundPressed() {
+        self.presentImagePicker(purpose: .uiBackground)
+    }
+    
+    @objc private func removeUIBackgroundPressed() {
+        if let url = EblanFeatures.uiBackgroundUrl() {
+            try? FileManager.default.removeItem(at: url)
+        }
+        self.statusLabel.text = "Фон убран. Он исчезнет при следующем открытии экрана."
+    }
+    
+    @objc private func backgroundAlphaChanged() {
+        EblanFeatures.uiBackgroundAlpha = Double(self.backgroundAlphaSlider.value)
+    }
+    
+    private static func scaledImage(_ image: UIImage, maxSide: CGFloat, square: Bool) -> UIImage {
+        let size = image.size
+        guard size.width > 0.0, size.height > 0.0 else {
+            return image
+        }
+        var cropRect = CGRect(origin: CGPoint(), size: size)
+        if square {
+            let side = min(size.width, size.height)
+            cropRect = CGRect(x: (size.width - side) / 2.0, y: (size.height - side) / 2.0, width: side, height: side)
+        }
+        let scale = min(1.0, maxSide / max(cropRect.width, cropRect.height))
+        let targetSize = CGSize(width: floor(cropRect.width * scale), height: floor(cropRect.height * scale))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+        return renderer.image { _ in
+            image.draw(in: CGRect(x: -cropRect.minX * scale, y: -cropRect.minY * scale, width: size.width * scale, height: size.height * scale))
+        }
+    }
+    
+    // MARK: Other screens
+    
+    @objc private func pluginsPressed() {
+        self.navigationController?.pushViewController(EblanPluginsViewController(style: .insetGrouped), animated: true)
+    }
+    
+    @objc private func grokPressed() {
+        self.navigationController?.pushViewController(EblanGrokViewController(), animated: true)
     }
     
     private static func format(_ value: Double) -> String {
@@ -195,6 +382,7 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
     }
     
     @objc private func pickBackgroundPressed() {
+        self.pickerPurpose = .profileBackground
         var configuration = PHPickerConfiguration()
         configuration.selectionLimit = 1
         configuration.filter = PHPickerFilter.any(of: [.images, .videos])
@@ -212,6 +400,39 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
             return
         }
         let provider = result.itemProvider
+        let purpose = self.pickerPurpose
+        switch purpose {
+        case .profileBackground:
+            break
+        case .avatar, .uiBackground:
+            guard provider.canLoadObject(ofClass: UIImage.self) else {
+                return
+            }
+            provider.loadObject(ofClass: UIImage.self) { [weak self] object, _ in
+                var success = false
+                if let image = object as? UIImage {
+                    switch purpose {
+                    case let .avatar(peerId):
+                        let scaled = EblanSettingsViewController.scaledImage(image, maxSide: 640.0, square: true)
+                        if let url = EblanFeatures.avatarOverrideUrl(rawPeerId: peerId), let data = scaled.jpegData(compressionQuality: 0.9) {
+                            success = (try? data.write(to: url, options: .atomic)) != nil
+                        }
+                    case .uiBackground:
+                        let scaled = EblanSettingsViewController.scaledImage(image, maxSide: 1600.0, square: false)
+                        if let url = EblanFeatures.uiBackgroundUrl(), let data = scaled.jpegData(compressionQuality: 0.85) {
+                            success = (try? data.write(to: url, options: .atomic)) != nil
+                        }
+                    case .profileBackground:
+                        break
+                    }
+                }
+                let succeeded = success
+                DispatchQueue.main.async {
+                    self?.statusLabel.text = succeeded ? "Фото сохранено. Перезапусти приложение или открой экран заново." : "Не удалось сохранить фото."
+                }
+            }
+            return
+        }
         if provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) {
             provider.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { [weak self] url, _ in
                 var success = false
@@ -244,4 +465,10 @@ final class EblanSettingsViewController: UIViewController, UITextFieldDelegate, 
         textField.resignFirstResponder()
         return true
     }
+}
+
+enum EblanPickerPurpose {
+    case profileBackground
+    case avatar(Int64)
+    case uiBackground
 }
