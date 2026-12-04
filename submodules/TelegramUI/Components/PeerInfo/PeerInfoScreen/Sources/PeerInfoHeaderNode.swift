@@ -121,6 +121,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     
     let backgroundBannerView: UIView
     let backgroundCover = ComponentView<Empty>()
+    let eblanBackgroundView = EblanProfileBackgroundView(frame: CGRect())
     let giftsCover = ComponentView<Empty>()
     var didSetupBackgroundCover = false
     let buttonsContainerNode: SparseNode
@@ -2528,6 +2529,25 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                     self.invokeDisplayGiftInfo()
                 }
             }
+        }
+        
+        // EblanGramm: local profile background (photo or video) over the cover, own profile only
+        let eblanBackgroundUrl: URL? = (peer?.id == self.context.account.peerId) ? EblanProfileOverrides.profileBackgroundUrl() : nil
+        if let eblanBackgroundUrl = eblanBackgroundUrl {
+            let eblanBackgroundFrame = CGRect(origin: CGPoint(x: -bannerInset, y: bannerFrame.height - backgroundCoverSize.height), size: backgroundCoverSize)
+            if self.eblanBackgroundView.superview == nil {
+                self.backgroundBannerView.addSubview(self.eblanBackgroundView)
+            }
+            self.eblanBackgroundView.isHidden = false
+            self.eblanBackgroundView.setUrl(eblanBackgroundUrl)
+            if additive {
+                transition.updateFrameAdditive(view: self.eblanBackgroundView, frame: eblanBackgroundFrame)
+            } else {
+                transition.updateFrame(view: self.eblanBackgroundView, frame: eblanBackgroundFrame)
+            }
+        } else {
+            self.eblanBackgroundView.isHidden = true
+            self.eblanBackgroundView.setUrl(nil)
         }
         
         if let profileGiftsContext, let peer {
