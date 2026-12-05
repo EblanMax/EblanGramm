@@ -3,12 +3,11 @@ import UIKit
 import LocalAuthentication
 import Security
 import TelegramCore
-import Postbox
 import Display
 
 /// EblanGramm v6 UI helpers (local-only). Self-destructing / TTL media is intentionally not handled.
 enum EblanV6UI {
-    static func presentEditHistory(messageId: MessageId, from hostView: UIView?) {
+    static func presentEditHistory(messageId: EngineMessage.Id, from hostView: UIView?) {
         let versions = EblanEditHistory.versions(messageId: messageId)
         let alert = UIAlertController(title: "История правок", message: nil, preferredStyle: .actionSheet)
         let df = DateFormatter()
