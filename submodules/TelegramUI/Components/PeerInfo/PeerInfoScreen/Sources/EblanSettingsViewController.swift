@@ -352,7 +352,7 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
     private var pickerPurpose: EblanPickerPurpose = .profileBackground
     private var disposable: Disposable?
     
-    init(section: EblanSettingsSection, context: AccountContext?) {
+    fileprivate init(section: EblanSettingsSection, context: AccountContext?) {
         self.section = section
         self.context = context
         super.init(nibName: nil, bundle: nil)
@@ -487,7 +487,7 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
             stack.addArrangedSubview(self.note("Фон и акцентный цвет для полного и мини-проигрывателя музыки. Только на этом устройстве."))
             stack.addArrangedSubview(self.makeButton(title: "Фон проигрывателя (фото)", action: #selector(self.pickPlayerBackgroundPressed)))
             stack.addArrangedSubview(self.makeButton(title: "Убрать фон проигрывателя", action: #selector(self.removePlayerBackgroundPressed)))
-            self.configure(field: self.accentField, placeholder: "Акцент, например #A855F7", keyboard: .ASCIICapable, value: EblanPlayerStyle.accentHex)
+            self.configure(field: self.accentField, placeholder: "Акцент, например #A855F7", keyboard: .asciiCapable, value: EblanPlayerStyle.accentHex)
             self.accentField.autocapitalizationType = .allCharacters
             self.accentField.autocorrectionType = .no
             stack.addArrangedSubview(self.accentField)
@@ -664,7 +664,9 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
         self.disposable?.dispose()
         self.disposable = (context.engine.payments.getUniqueStarGift(slug: slug)
         |> map { Optional($0) }
-        |> `catch` { _ in .single(nil) }
+        |> `catch` { _ -> Signal<StarGift.UniqueGift?, NoError> in
+            return .single(nil)
+        }
         |> deliverOnMainQueue).start(next: { [weak self] unique in
             guard let self = self else { return }
             if let unique = unique {
