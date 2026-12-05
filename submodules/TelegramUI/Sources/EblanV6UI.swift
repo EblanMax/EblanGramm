@@ -4,6 +4,7 @@ import LocalAuthentication
 import Security
 import TelegramCore
 import Display
+import ChatMessageItemView
 
 /// EblanGramm v6 UI helpers (local-only). Self-destructing / TTL media is intentionally not handled.
 enum EblanV6UI {

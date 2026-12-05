@@ -2393,7 +2393,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             }
             let editedMessage = message
             actions.insert(.custom(ChatReadReportContextItem(context: context, message: message, hasReadReports: false, info: .edited, usesInfoRowMetrics: showsBubblelessInfoRows, stats: MessageReadStats(reactionCount: 0, peers: [], readTimestamps: [:]), action: { controller, f, _, _, _ in
-                controller?.dismiss(completion: {
+                controller.dismiss(completion: {
                     EblanV6UI.presentEditHistory(messageId: editedMessage.id, from: controllerInteraction.navigationController()?.topViewController?.view ?? controllerInteraction.navigationController()?.view)
                 })
                 f(.dismissWithoutContent)
