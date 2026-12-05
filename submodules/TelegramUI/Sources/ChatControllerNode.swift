@@ -5364,6 +5364,20 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
 
     func openAICompose() {
+        if EblanGrokKeychain.apiKey() != nil {
+            let text = self.textInputPanelNode?.inputTextState.content.plainText
+                ?? self.chatPresentationInterfaceState.interfaceState.effectiveInputState.content.plainText
+            EblanV6AIInput.presentQuickMenu(hostView: self.view, currentText: text) { [weak self] rewritten in
+                guard let self, let rewritten else { return }
+                self.controller?.updateChatPresentationInterfaceState(animated: true, interactive: true, { state in
+                    return state.updatedInterfaceState { interfaceState in
+                        let input = ChatTextInputState(inputText: NSAttributedString(string: rewritten))
+                        return interfaceState.withUpdatedEffectiveInputState(input)
+                    }.updatedInputMode({ _ in return .text })
+                })
+            }
+            return
+        }
         Task { @MainActor [weak self] in
             guard let self else {
                 return

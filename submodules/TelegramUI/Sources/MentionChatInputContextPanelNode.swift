@@ -160,6 +160,22 @@ final class MentionChatInputContextPanelNode: ChatInputContextPanelNode {
                             }
                             
                             if let range = mentionQueryRange {
+                                let queryText = ((textInputState.inputText.string as NSString).substring(with: range)).lowercased()
+                                if EblanChatExtras.massMentionAll && (queryText == "all" || queryText == "admins") {
+                                    let replacementText = NSMutableAttributedString()
+                                    let peersToMention = strongSelf.currentResults
+                                    for (idx, p) in peersToMention.enumerated() {
+                                        if !p.compactDisplayTitle.isEmpty {
+                                            replacementText.append(NSAttributedString(string: p.compactDisplayTitle, attributes: [ChatTextInputAttributes.textMention: ChatTextInputTextMentionAttribute(peerId: p.id)]))
+                                            if idx + 1 < peersToMention.count {
+                                                replacementText.append(NSAttributedString(string: " "))
+                                            }
+                                        }
+                                    }
+                                    replacementText.append(NSAttributedString(string: " "))
+                                    let updatedRange = NSRange(location: max(0, range.location - 1), length: range.length + (range.location > 0 ? 1 : 0))
+                                    return (textInputState.replacingFlatRange(updatedRange, with: replacementText), inputMode)
+                                }
                                 if let addressName = peer.addressName, !addressName.isEmpty {
                                     return (textInputState.replacingFlatRange(range, with: addressName + " "), inputMode)
                                 } else if !peer.compactDisplayTitle.isEmpty {

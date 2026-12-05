@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import UIKit
 import Postbox
 import SwiftSignalKit
@@ -1241,6 +1242,13 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             Task { @MainActor [weak self] in
                 guard let self else {
                     return
+                }
+                if EblanHiddenChats.isHidden(peer.id) && EblanHiddenChats.requireAuth {
+                    let ok = await eblanAuthenticateHiddenChat()
+                    guard ok else {
+                        self.chatListDisplayNode.mainContainerNode.currentItemNode.clearHighlightAnimated(true)
+                        return
+                    }
                 }
                 if self.interceptsSelection(peer: peer, threadId: threadId, messageId: nil, isListRow: true) {
                     self.chatListDisplayNode.mainContainerNode.currentItemNode.clearHighlightAnimated(true)
@@ -8178,4 +8186,19 @@ public func chatListSideListTitleView(in view: UIView) -> ChatTitleComponent.Vie
         }
     }
     return nil
+}
+
+
+@MainActor
+private func eblanAuthenticateHiddenChat() async -> Bool {
+    let context = LAContext()
+    var error: NSError?
+    guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+        return true
+    }
+    do {
+        return try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Открыть скрытый чат")
+    } catch {
+        return false
+    }
 }

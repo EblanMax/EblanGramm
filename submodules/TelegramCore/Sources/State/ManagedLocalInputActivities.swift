@@ -142,7 +142,8 @@ private func actionFromActivity(_ activity: PeerInputActivity?) -> Api.SendMessa
 }
 
 private func requestActivity(postbox: Postbox, network: Network, accountPeerId: PeerId, peerId: PeerId, threadId: Int64?, activity: PeerInputActivity?) -> Signal<Void, NoError> {
-    if EblanGhostMode.isEnabled {
+    // EblanGramm: global ghost OR per-chat blacklist
+    if EblanGhostBlacklist.blocks(peerId) {
         // ghost mode: no typing / recording / other input activities are sent
         return .complete()
     }

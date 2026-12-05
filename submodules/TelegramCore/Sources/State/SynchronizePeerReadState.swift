@@ -282,8 +282,8 @@ private func validatePeerReadState(network: Network, postbox: Postbox, stateMana
 }
 
 private func pushPeerReadState(network: Network, postbox: Postbox, stateManager: AccountStateManager, peerId: PeerId, readState: PeerReadState) -> Signal<PeerReadState, PeerReadStateValidationError> {
-    if EblanGhostMode.isEnabled {
-        // ghost mode: the read mark stays local, nothing is sent
+    if EblanGhostBlacklist.blocks(peerId) {
+        // ghost mode / per-chat blacklist: the read mark stays local, nothing is sent
         return .single(readState)
     }
     if peerId.namespace == Namespaces.Peer.SecretChat {

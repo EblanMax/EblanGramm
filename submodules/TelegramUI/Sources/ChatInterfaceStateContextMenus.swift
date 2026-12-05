@@ -1997,6 +1997,16 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message])
                     f(.dismissWithoutContent)
                 })))
+                if EblanChatExtras.forwardWithoutAuthorQuick {
+                    let fwdMessages = selectAll || isImage ? messages : [message]
+                    actions.append(.action(ContextMenuActionItem(text: "Переслать без автора", icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.actionSheet.primaryTextColor)
+                    }, action: { _, f in
+                        EblanChatExtras.nextForwardHideNames = true
+                        interfaceInteraction.forwardMessages(fwdMessages)
+                        f(.dismissWithoutContent)
+                    })))
+                }
             }
         }
         
@@ -2381,7 +2391,13 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             if !actions.isEmpty {
                 actions.insert(.separator, at: 0)
             }
-            actions.insert(.custom(ChatReadReportContextItem(context: context, message: message, hasReadReports: false, info: .edited, usesInfoRowMetrics: showsBubblelessInfoRows, stats: MessageReadStats(reactionCount: 0, peers: [], readTimestamps: [:]), action: nil), false), at: 0)
+            let editedMessage = message
+            actions.insert(.custom(ChatReadReportContextItem(context: context, message: message, hasReadReports: false, info: .edited, usesInfoRowMetrics: showsBubblelessInfoRows, stats: MessageReadStats(reactionCount: 0, peers: [], readTimestamps: [:]), action: { controller, f, _, _, _ in
+                controller?.dismiss(completion: {
+                    EblanV6UI.presentEditHistory(messageId: editedMessage.id, from: controllerInteraction.navigationController()?.topViewController?.view ?? controllerInteraction.navigationController()?.view)
+                })
+                f(.dismissWithoutContent)
+            }), false), at: 0)
         }
         
         if showsBubblelessInfoRows {
@@ -3576,7 +3592,9 @@ private final class ChatReadReportContextItemNode: ASDisplayNode, ContextMenuCus
             })
         }
 
-        if let currentStats = self.currentStats {
+        if case .edited = self.item.info {
+            self.buttonNode.isUserInteractionEnabled = item.action != nil
+        } else if let currentStats = self.currentStats {
             if self.item.message.id.peerId.namespace == Namespaces.Peer.CloudUser {
                 self.buttonNode.isUserInteractionEnabled = item.action != nil && currentStats.peers.isEmpty
             } else {
@@ -3661,7 +3679,9 @@ private final class ChatReadReportContextItemNode: ASDisplayNode, ContextMenuCus
     }
     
     func updateStats(stats: MessageReadStats, transition: ContainedViewLayoutTransition) {
-        if self.item.message.id.peerId.namespace == Namespaces.Peer.CloudUser {
+        if case .edited = self.item.info {
+            self.buttonNode.isUserInteractionEnabled = self.item.action != nil
+        } else if self.item.message.id.peerId.namespace == Namespaces.Peer.CloudUser {
             self.buttonNode.isUserInteractionEnabled = self.item.action != nil && stats.peers.isEmpty
         } else {
             self.buttonNode.isUserInteractionEnabled = self.item.action != nil && (!stats.peers.isEmpty || stats.reactionCount != 0)

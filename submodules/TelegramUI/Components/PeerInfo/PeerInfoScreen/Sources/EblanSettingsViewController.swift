@@ -342,6 +342,14 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
     private let keepDeletedSwitch = UISwitch()
     private let saveProtectedSwitch = UISwitch()
     private let premiumSwitch = UISwitch()
+    private let hideAuthSwitch = UISwitch()
+    private let antiMisclickSwitch = UISwitch()
+    private let fwdNoAuthorSwitch = UISwitch()
+    private let massMentionSwitch = UISwitch()
+    private let hideCallsSwitch = UISwitch()
+    private let hideContactsSwitch = UISwitch()
+    private let tsundereSwitch = UISwitch()
+    private let revealCodeField = UITextField()
     private let levelField = UITextField()
     private let starsField = UITextField()
     private let tonField = UITextField()
@@ -418,6 +426,16 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
             self.ghostSwitch.isOn = EblanGhostMode.isEnabled
             self.ghostSwitch.addTarget(self, action: #selector(self.ghostChanged), for: .valueChanged)
             stack.addArrangedSubview(self.makeSwitchRow(title: "Режим призрака", subtitle: "Не отправлять «прочитано», «печатает» и «в сети»", control: self.ghostSwitch))
+            stack.addArrangedSubview(self.note("Точечный призрак: в профиле чата кнопка «Призрак только для этого чата» — работает даже когда глобальный призрак выключен."))
+            stack.addArrangedSubview(self.makeHeader("Скрытые чаты"))
+            self.hideAuthSwitch.isOn = EblanHiddenChats.requireAuth
+            self.hideAuthSwitch.addTarget(self, action: #selector(self.hideAuthChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Face ID / пароль", subtitle: "Спрашивать при открытии скрытого чата", control: self.hideAuthSwitch))
+            self.configure(field: self.revealCodeField, placeholder: "Секретный код (поиск)", keyboard: .asciiCapable, value: EblanHiddenChats.revealCode)
+            stack.addArrangedSubview(self.revealCodeField)
+            stack.addArrangedSubview(self.makeButton(title: "Сохранить код раскрытия", action: #selector(self.saveRevealCodePressed)))
+            stack.addArrangedSubview(self.note("Скрыть чат — из профиля. Показать снова: введи код в поиске чатов. Самоуничтожающиеся медиа не трогаем."))
+            stack.addArrangedSubview(self.makeButton(title: "Спрятать скрытые снова", action: #selector(self.lockHiddenPressed)))
         case .chats:
             let keepDeleted = UserDefaults.standard.object(forKey: "eblan_keep_deleted") as? Bool ?? true
             self.keepDeletedSwitch.isOn = keepDeleted
@@ -427,9 +445,29 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
             self.saveProtectedSwitch.isOn = EblanFeatures.saveProtectedMedia
             self.saveProtectedSwitch.addTarget(self, action: #selector(self.saveProtectedChanged), for: .valueChanged)
             stack.addArrangedSubview(self.makeSwitchRow(title: "Сохранять из запрещённых чатов", subtitle: "Каналы и группы с запретом копирования: Save / Share / Copy. Самоуничтожающиеся фото не обходим.", control: self.saveProtectedSwitch))
+            self.antiMisclickSwitch.isOn = EblanChatExtras.antiMisclick
+            self.antiMisclickSwitch.addTarget(self, action: #selector(self.antiMisclickChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Анти-мисклик", subtitle: "Подтверждение перед звонком и записью голоса/кружка", control: self.antiMisclickSwitch))
+            self.fwdNoAuthorSwitch.isOn = EblanChatExtras.forwardWithoutAuthorQuick
+            self.fwdNoAuthorSwitch.addTarget(self, action: #selector(self.fwdNoAuthorChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Переслать без автора", subtitle: "Пункт в меню сообщения", control: self.fwdNoAuthorSwitch))
+            self.massMentionSwitch.isOn = EblanChatExtras.massMentionAll
+            self.massMentionSwitch.addTarget(self, action: #selector(self.massMentionChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "@all / @admins", subtitle: "В группе набери @all и выбери любого — подставятся все", control: self.massMentionSwitch))
+            stack.addArrangedSubview(self.note("История правок: тап по «изменено» в меню сообщения. Быстрые ответы: отправь /реквизиты или /адрес. В начало чата — кнопка в профиле."))
+            stack.addArrangedSubview(self.makeHeader("Вкладки"))
+            self.hideCallsSwitch.isOn = EblanTabBarPrefs.hideCalls
+            self.hideCallsSwitch.addTarget(self, action: #selector(self.hideCallsChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Скрыть «Звонки»", subtitle: "Перезапуск вкладок при следующем открытии", control: self.hideCallsSwitch))
+            self.hideContactsSwitch.isOn = EblanTabBarPrefs.hideContacts
+            self.hideContactsSwitch.addTarget(self, action: #selector(self.hideContactsChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Скрыть «Контакты»", subtitle: "Оставить Чаты, Grok и Настройки", control: self.hideContactsSwitch))
         case .grok:
             stack.addArrangedSubview(self.makeButton(title: "Открыть чаты Grok", action: #selector(self.grokPressed)))
-            stack.addArrangedSubview(self.note("История, несколько чатов и фон — внутри Grok. Ключ xAI вводится там же и хранится в связке ключей."))
+            self.tsundereSwitch.isOn = EblanGrokPersona.tsundere
+            self.tsundereSwitch.addTarget(self, action: #selector(self.tsundereChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Режим цундере", subtitle: "Grok отвечает как классическая цундере (по-русски)", control: self.tsundereSwitch))
+            stack.addArrangedSubview(self.note("История, несколько чатов и тёмный UI — внутри Grok. Ключ xAI в связке ключей. «Пересказать» и умная кнопка ИИ — в чатах Telegram при 50+ непрочитанных / через меню ввода."))
         case .appearance:
             self.premiumSwitch.isOn = EblanFeatures.premiumVisual
             self.premiumSwitch.addTarget(self, action: #selector(self.premiumChanged), for: .valueChanged)
@@ -575,6 +613,46 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
         EblanGhostMode.isEnabled = self.ghostSwitch.isOn
         self.statusLabel.text = "Режим призрака \(self.ghostSwitch.isOn ? "включён" : "выключен")."
     }
+
+    @objc private func hideAuthChanged() {
+        EblanHiddenChats.requireAuth = self.hideAuthSwitch.isOn
+    }
+    
+    @objc private func saveRevealCodePressed() {
+        let code = self.revealCodeField.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        EblanHiddenChats.revealCode = code.isEmpty ? "1337" : code
+        self.statusLabel.text = "Код сохранён: \(EblanHiddenChats.revealCode)"
+    }
+    
+    @objc private func lockHiddenPressed() {
+        EblanHiddenChats.sessionUnlocked = false
+        NotificationCenter.default.post(name: EblanHiddenChats.changedNotification, object: nil)
+    }
+    
+    @objc private func antiMisclickChanged() {
+        EblanChatExtras.antiMisclick = self.antiMisclickSwitch.isOn
+    }
+    
+    @objc private func fwdNoAuthorChanged() {
+        EblanChatExtras.forwardWithoutAuthorQuick = self.fwdNoAuthorSwitch.isOn
+    }
+    
+    @objc private func massMentionChanged() {
+        EblanChatExtras.massMentionAll = self.massMentionSwitch.isOn
+    }
+    
+    @objc private func hideCallsChanged() {
+        EblanTabBarPrefs.hideCalls = self.hideCallsSwitch.isOn
+    }
+    
+    @objc private func hideContactsChanged() {
+        EblanTabBarPrefs.hideContacts = self.hideContactsSwitch.isOn
+    }
+    
+    @objc private func tsundereChanged() {
+        EblanGrokPersona.tsundere = self.tsundereSwitch.isOn
+    }
+
     
     @objc private func keepDeletedChanged() {
         UserDefaults.standard.set(self.keepDeletedSwitch.isOn, forKey: "eblan_keep_deleted")

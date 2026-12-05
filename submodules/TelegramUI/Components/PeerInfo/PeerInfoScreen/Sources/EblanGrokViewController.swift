@@ -1,4 +1,5 @@
 import Foundation
+import TelegramCore
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -10,6 +11,12 @@ import UniformTypeIdentifiers
 enum EblanGrokSettings {
     static let modelKey = "eblan_grok_model"
     static let defaultModel = "grok-4.7"
+    
+    static var tsundere: Bool {
+        get { EblanGrokPersona.tsundere }
+        set { EblanGrokPersona.tsundere = newValue }
+    }
+    
     private static let keychainService = "org.eblangramm.grok"
     private static let keychainAccount = "xai-api-key"
     
@@ -91,13 +98,17 @@ final class EblanGrokChatsViewController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         self.title = "Grok"
+        self.overrideUserInterfaceStyle = .dark
+        self.view.backgroundColor = UIColor(red: 0.05, green: 0.05, blue: 0.07, alpha: 1.0)
+        self.tableView.backgroundColor = .clear
+        self.navigationController?.navigationBar.tintColor = .white
+        self.navigationController?.navigationBar.titleTextAttributes = [.foregroundColor: UIColor.white]
         self.navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Ключ", style: .plain, target: self, action: #selector(self.keyPressed))
         self.navigationItem.rightBarButtonItems = [
             UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(self.addPressed)),
             UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.donePressed))
         ]
         self.tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
-        // subtitle cells are created manually below when needed
         self.reload()
     }
     
@@ -238,7 +249,10 @@ final class EblanGrokChatViewController: UIViewController, UITextFieldDelegate, 
     override func viewDidLoad() {
         super.viewDidLoad()
         self.title = self.chat.title
-        self.view.backgroundColor = UIColor.systemBackground
+        self.overrideUserInterfaceStyle = .dark
+        self.view.backgroundColor = UIColor(red: 0.05, green: 0.05, blue: 0.07, alpha: 1.0)
+        self.navigationController?.navigationBar.tintColor = .white
+        self.navigationController?.navigationBar.titleTextAttributes = [.foregroundColor: UIColor.white]
         self.navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Фон", style: .plain, target: self, action: #selector(self.backgroundPressed))
         
         self.backgroundView.translatesAutoresizingMaskIntoConstraints = false
@@ -257,12 +271,20 @@ final class EblanGrokChatViewController: UIViewController, UITextFieldDelegate, 
         
         let inputBar = UIView()
         inputBar.translatesAutoresizingMaskIntoConstraints = false
-        inputBar.backgroundColor = UIColor.secondarySystemBackground.withAlphaComponent(0.92)
+        inputBar.backgroundColor = UIColor.clear
         self.view.addSubview(inputBar)
         
         self.inputField.translatesAutoresizingMaskIntoConstraints = false
-        self.inputField.borderStyle = .roundedRect
-        self.inputField.placeholder = "Спросить Grok…"
+        self.inputField.borderStyle = .none
+        self.inputField.backgroundColor = UIColor(white: 0.14, alpha: 1.0)
+        self.inputField.layer.cornerRadius = 22.0
+        self.inputField.clipsToBounds = true
+        self.inputField.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1))
+        self.inputField.leftViewMode = .always
+        self.inputField.rightView = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 1))
+        self.inputField.rightViewMode = .always
+        self.inputField.textColor = .white
+        self.inputField.attributedPlaceholder = NSAttributedString(string: "Введите запрос", attributes: [.foregroundColor: UIColor.white.withAlphaComponent(0.35)])
         self.inputField.returnKeyType = .send
         self.inputField.delegate = self
         inputBar.addSubview(self.inputField)
@@ -303,6 +325,27 @@ final class EblanGrokChatViewController: UIViewController, UITextFieldDelegate, 
         
         self.reloadBackground()
         self.reloadTranscriptFromStore()
+        if self.chat.messages.isEmpty {
+            let greet = UILabel()
+            greet.tag = 92001
+            greet.translatesAutoresizingMaskIntoConstraints = false
+            greet.textAlignment = .center
+            greet.numberOfLines = 0
+            greet.textColor = .white
+            greet.font = UIFont.systemFont(ofSize: 28.0, weight: .semibold)
+            if EblanGrokSettings.tsundere {
+                greet.text = "✨\nЧ-что надо? Не то чтобы я ждала…"
+            } else {
+                greet.text = "✨\nПривет! За дело?"
+            }
+            self.view.insertSubview(greet, belowSubview: self.transcriptView)
+            NSLayoutConstraint.activate([
+                greet.centerXAnchor.constraint(equalTo: self.view.centerXAnchor),
+                greet.centerYAnchor.constraint(equalTo: self.view.centerYAnchor, constant: -40.0),
+                greet.leadingAnchor.constraint(equalTo: self.view.leadingAnchor, constant: 24.0),
+                greet.trailingAnchor.constraint(equalTo: self.view.trailingAnchor, constant: -24.0)
+            ])
+        }
         if EblanGrokSettings.apiKey() == nil {
             self.appendLine(author: "EblanGramm", text: "Сначала нажми «Ключ» в списке чатов и вставь API-ключ xAI (console.x.ai).", color: UIColor.secondaryLabel)
         }
@@ -473,6 +516,7 @@ final class EblanGrokChatViewController: UIViewController, UITextFieldDelegate, 
             return
         }
         self.inputField.text = nil
+        self.view.viewWithTag(92001)?.removeFromSuperview()
         self.appendLine(author: "Я", text: text, color: UIColor.systemBlue)
         self.chat.messages.append(EblanGrokStore.Message(role: "user", content: text, createdAt: Date().timeIntervalSince1970))
         if self.chat.messages.count > 80 {
@@ -480,7 +524,8 @@ final class EblanGrokChatViewController: UIViewController, UITextFieldDelegate, 
         }
         self.persist()
         
-        var messages: [[String: String]] = [["role": "system", "content": "You are Grok, a helpful assistant inside the EblanGramm Telegram client. Answer in the user's language."]]
+        let system = "You are Grok, a helpful assistant inside the EblanGramm Telegram client. Answer in the user's language." + EblanGrokPersona.systemPromptExtra
+        var messages: [[String: String]] = [["role": "system", "content": system]]
         for message in self.chat.messages.suffix(40) {
             messages.append(["role": message.role, "content": message.content])
         }
@@ -599,10 +644,14 @@ final class EblanGrokChatsTabRoot: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         self.title = "Grok"
+        self.overrideUserInterfaceStyle = .dark
+        self.view.backgroundColor = UIColor(red: 0.05, green: 0.05, blue: 0.07, alpha: 1.0)
+        self.tableView.backgroundColor = .clear
+        self.navigationController?.navigationBar.tintColor = .white
+        self.navigationController?.navigationBar.titleTextAttributes = [.foregroundColor: UIColor.white]
         self.navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Ключ", style: .plain, target: self, action: #selector(self.keyPressed))
-        self.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(self.addPressed))
+        self.navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Новый чат", style: .plain, target: self, action: #selector(self.addPressed))
         self.tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
-        // subtitle cells are created manually below when needed
         self.reload()
     }
     

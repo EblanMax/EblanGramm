@@ -274,16 +274,19 @@ private final class EblanPluginsResultBox {
 }
 
 func eblanTransformOutgoingMessages(_ messages: [EnqueueMessage]) -> [EnqueueMessage] {
-    if !EblanPlugins.hasEnabledPlugins() {
-        return messages
-    }
+    let hasPlugins = EblanPlugins.hasEnabledPlugins()
     return messages.map { message -> EnqueueMessage in
         switch message {
         case let .message(text, attributes, inlineStickers, mediaReference, threadId, replyToMessageId, replyToStoryId, localGroupingKey, correlationId, bubbleUpEmojiOrStickersets):
             if text.isEmpty {
                 return message
             }
-            let updatedText = EblanPlugins.transformOutgoing(text)
+            // EblanGramm: slash quick replies before plugins
+            var working = text
+            if let reply = EblanQuickReplies.match(input: working) {
+                working = reply.text
+            }
+            let updatedText = hasPlugins ? EblanPlugins.transformOutgoing(working) : working
             if updatedText == text {
                 return message
             }

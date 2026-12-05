@@ -733,6 +733,11 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
     
     override public func searchTextUpdated(text: String) {
         let searchQuery: String? = !text.isEmpty ? text : nil
+        let unlockCode = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !unlockCode.isEmpty && unlockCode == EblanHiddenChats.revealCode && !EblanHiddenChats.sessionUnlocked {
+            EblanHiddenChats.sessionUnlocked = true
+            NotificationCenter.default.post(name: EblanHiddenChats.changedNotification, object: nil)
+        }
 
         if !text.hasPrefix("#") && self.paneContainerNode.currentPaneKey == .publicPosts {
             self.paneContainerNode.requestSelectPane(.chats)

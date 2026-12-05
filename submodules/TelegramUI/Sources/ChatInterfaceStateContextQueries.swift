@@ -136,6 +136,8 @@ private func updatedContextQueryResultStateForQuery(context: AccountContext, pee
             return signal |> then(hashtags)
         case let .mention(query, types):
             let normalizedQuery = query.lowercased()
+            let eblanMass = EblanChatExtras.massMentionAll && (normalizedQuery == "all" || normalizedQuery == "admins")
+            let memberSearchQuery = eblanMass ? "" : query
             
             var signal: Signal<(ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?, ChatContextQueryError> = .complete()
             if let previousQuery = previousQuery {
@@ -156,7 +158,7 @@ private func updatedContextQueryResultStateForQuery(context: AccountContext, pee
             if let peer {
                 participants = combineLatest(
                     inlineBots,
-                    searchPeerMembers(context: context, peerId: peer.id, chatLocation: chatLocation, query: query, scope: .mention)
+                    searchPeerMembers(context: context, peerId: peer.id, chatLocation: chatLocation, query: memberSearchQuery, scope: .mention)
                 )
                 |> map { inlineBots, peers -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
                     let filteredInlineBots = inlineBots.sorted(by: { $0.1 > $1.1 }).filter { peer, rating in

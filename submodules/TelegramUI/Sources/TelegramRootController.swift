@@ -228,11 +228,14 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         contactsController.switchToChatsController = {  [weak self] in
             self?.openChatsController(activateSearch: false)
         }
-        if !showNewsTab {
+        // EblanGramm: custom tab bar prefs (hide Contacts / Calls)
+        let showContactsTab = !showNewsTab && !EblanTabBarPrefs.hideContacts
+        let showCallsEffective = showCallsTab && !EblanTabBarPrefs.hideCalls
+        if showContactsTab {
             controllers.append(contactsController)
         }
         
-        if showCallsTab {
+        if showCallsEffective {
             controllers.append(callListController)
         }
         if showNewsTab {
@@ -286,10 +289,12 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             return
         }
         var controllers: [ViewController] = []
-        if !showNewsTab {
+        let showContactsTab = !showNewsTab && !EblanTabBarPrefs.hideContacts
+        let showCallsEffective = showCallsTab && !EblanTabBarPrefs.hideCalls
+        if showContactsTab {
             controllers.append(self.contactsController!)
         }
-        if showCallsTab {
+        if showCallsEffective {
             controllers.append(self.callListController!)
         }
         if showNewsTab, let newsController = self.newsController {

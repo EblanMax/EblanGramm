@@ -1282,6 +1282,7 @@ public protocol ChatController: ViewController {
     
     func performScrollToTop() -> Bool
     func scrollToEndOfHistory()
+    func scrollToStartOfHistory()
     func transferScrollingVelocity(_ velocity: CGFloat)
     func updateIsScrollingLockedAtTop(isScrollingLockedAtTop: Bool)
     /// The history's scroll engine when it scrolls on CoreList's (an embedded chat in a profile tab, which the profile

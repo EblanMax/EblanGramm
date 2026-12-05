@@ -1549,6 +1549,7 @@ public final class ChatListNode: ListViewImpl {
     /// The temporary "Show Unread" mode: only the chats of the current filter that have something unread.
     public private(set) var isUnreadOnly: Bool = false
     private let chatListDisposable = MetaDisposable()
+    private var eblanHiddenChatsObserver: NSObjectProtocol?
     private var activityStatusesDisposable: Disposable?
     
     private let scrollToTopOptionPromise = Promise<ChatListGlobalScrollOption>(.none)
@@ -1699,6 +1700,11 @@ public final class ChatListNode: ListViewImpl {
         self.scrollHeightTopInset = ChatListNavigationBar.searchScrollHeight
         
         super.init()
+        
+        self.eblanHiddenChatsObserver = NotificationCenter.default.addObserver(forName: EblanHiddenChats.changedNotification, object: nil, queue: .main, using: { [weak self] _ in
+            guard let self else { return }
+            self.setChatListLocation(.initial(count: 50, filter: self.chatListFilter))
+        })
         
         if case .internal = context.sharedContext.applicationBindings.appBuildType {
             //self.useMainQueueTransactions = true
@@ -2515,6 +2521,9 @@ public final class ChatListNode: ListViewImpl {
                     
                     switch mode {
                     case .chatList:
+                        if EblanHiddenChats.isHidden(peer.peerId) && !EblanHiddenChats.sessionUnlocked {
+                            return false
+                        }
                         isEmpty = false
                         return true
                     case let .peers(filter, _, _, topPeers, _, _, _):
@@ -3515,6 +3524,9 @@ public final class ChatListNode: ListViewImpl {
     }
 
     deinit {
+        if let eblanHiddenChatsObserver = self.eblanHiddenChatsObserver {
+            NotificationCenter.default.removeObserver(eblanHiddenChatsObserver)
+        }
         self.context.account.viewTracker.endMessageCounterContext(context: self.messageCounterContext)
         self.chatListDisposable.dispose()
         self.activityStatusesDisposable?.dispose()

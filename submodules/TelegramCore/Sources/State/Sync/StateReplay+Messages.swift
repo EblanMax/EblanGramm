@@ -404,6 +404,16 @@ extension ReplayContext {
     
     func applyEditMessage(_ id: MessageId, _ message: StoreMessage) {
         var generatedEvent: (reactionAuthor: Peer, reaction: MessageReaction.Reaction, message: Message, timestamp: Int32)?
+        // EblanGramm: keep previous text versions locally (edit history)
+        if let previous = transaction.getMessage(id), !previous.text.isEmpty {
+            let editAt: Int32
+            if let attr = message.attributes.first(where: { $0 is EditedMessageAttribute }) as? EditedMessageAttribute {
+                editAt = attr.date
+            } else {
+                editAt = Int32(Date().timeIntervalSince1970)
+            }
+            EblanEditHistory.append(messageId: id, previousText: previous.text, editedAt: editAt)
+        }
         transaction.updateMessage(id, update: { previousMessage in
             let peers: [PeerId:Peer] = previousMessage.peers.reduce([:], { current, value in
                 var current = current

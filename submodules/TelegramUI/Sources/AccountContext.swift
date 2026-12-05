@@ -1066,6 +1066,14 @@ public final class AccountContextImpl: AccountContext {
     }
     
     public func requestCall(peerId: EnginePeer.Id, isVideo: Bool, completion: @escaping () -> Void) {
+        if EblanChatExtras.antiMisclick && peerId.namespace == Namespaces.Peer.CloudUser && !EblanV6AntiMisclickBypass.consume() {
+            let kind = isVideo ? "видеозвонок" : "аудиозвонок"
+            EblanV6UI.confirm(title: "Начать \(kind)?", message: "Подтверди, чтобы не позвонить случайно.", confirmTitle: "Позвонить", from: nil, onConfirm: {
+                EblanV6AntiMisclickBypass.arm()
+                self.requestCall(peerId: peerId, isVideo: isVideo, completion: completion)
+            })
+            return
+        }
         guard let callResult = self.sharedContext.callManager?.requestCall(context: self, peerId: peerId, isVideo: isVideo, endCurrentIfAny: false) else {
             return
         }

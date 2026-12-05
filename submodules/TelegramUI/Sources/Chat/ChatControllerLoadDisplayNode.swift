@@ -2650,6 +2650,15 @@ extension ChatControllerImpl {
                 return
             }
             
+            if EblanChatExtras.antiMisclick && !EblanV6AntiMisclickBypass.consume() {
+                let kind = isVideo ? "кружок" : "голосовое"
+                EblanV6UI.confirm(title: "Записать \(kind)?", message: "Подтверди, чтобы не отправить случайно.", confirmTitle: "Продолжить", from: strongSelf.view, onConfirm: {
+                    EblanV6AntiMisclickBypass.arm()
+                    strongSelf.interfaceInteraction?.beginMediaRecording(isVideo)
+                })
+                return
+            }
+            
             strongSelf.dismissAllTooltips()
             
             strongSelf.mediaRecordingModeTooltipController?.dismiss()
@@ -5057,6 +5066,7 @@ extension ChatControllerImpl {
                         return
                     }
                     strongSelf.chatDisplayNode.navigateButtons.unreadCount = Int32(count)
+                    EblanV6Summarize.attachIfNeeded(to: strongSelf, unread: count)
                 })
 
                 if case let .peer(peerId) = self.chatLocation {

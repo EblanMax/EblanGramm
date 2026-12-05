@@ -116,6 +116,9 @@ func infoItems(
         let ItemReport = 6002
         let ItemBlock = 6003
         let ItemEncryptionKey = 6004
+        let ItemEblanJumpFirst = 6100
+        let ItemEblanHideChat = 6101
+        let ItemEblanGhostPeer = 6102
         let ItemBalanceHeader = 7000
         let ItemBalanceTon = 7001
         let ItemBalanceStars = 7002
@@ -498,6 +501,21 @@ func infoItems(
                         interaction.openEncryptionKey()
                     }))
                 }
+                
+                items[currentPeerInfoSection]!.append(PeerInfoScreenActionItem(id: ItemEblanJumpFirst, text: "В начало чата", action: {
+                    guard let navigationController = interaction.getController()?.navigationController as? NavigationController else { return }
+                    context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(EnginePeer(user)), keepStack: .default, useExisting: true, completion: { chatController in
+                        chatController.scrollToStartOfHistory()
+                    }))
+                }))
+                let isHidden = EblanHiddenChats.isHidden(user.id)
+                items[currentPeerInfoSection]!.append(PeerInfoScreenActionItem(id: ItemEblanHideChat, text: isHidden ? "Показать в списке чатов" : "Скрыть чат", action: {
+                    EblanHiddenChats.setHidden(user.id, !isHidden)
+                }))
+                let ghostOn = EblanGhostBlacklist.contains(user.id)
+                items[currentPeerInfoSection]!.append(PeerInfoScreenActionItem(id: ItemEblanGhostPeer, text: ghostOn ? "Призрак для чата: вкл" : "Призрак только для этого чата", action: {
+                    EblanGhostBlacklist.set(user.id, enabled: !ghostOn)
+                }))
                                 
                 let revenueBalance = data.revenueStatsState?.balances.currentBalance.amount.value ?? 0
                 let overallRevenueBalance = data.revenueStatsState?.balances.overallRevenue.amount.value ?? 0
@@ -895,6 +913,21 @@ func infoItems(
                         interaction.openChat(peerId)
                     }))
                 }
+                
+                items[currentPeerInfoSection]!.append(PeerInfoScreenActionItem(id: 6100, text: "В начало чата", action: {
+                    guard let navigationController = interaction.getController()?.navigationController as? NavigationController else { return }
+                    context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(EnginePeer(channel)), keepStack: .default, useExisting: true, completion: { chatController in
+                        chatController.scrollToStartOfHistory()
+                    }))
+                }))
+                let isHiddenCh = EblanHiddenChats.isHidden(channel.id)
+                items[currentPeerInfoSection]!.append(PeerInfoScreenActionItem(id: 6101, text: isHiddenCh ? "Показать в списке чатов" : "Скрыть чат", action: {
+                    EblanHiddenChats.setHidden(channel.id, !isHiddenCh)
+                }))
+                let ghostCh = EblanGhostBlacklist.contains(channel.id)
+                items[currentPeerInfoSection]!.append(PeerInfoScreenActionItem(id: 6102, text: ghostCh ? "Призрак для чата: вкл" : "Призрак только для этого чата", action: {
+                    EblanGhostBlacklist.set(channel.id, enabled: !ghostCh)
+                }))
             }
         }
     } else if case let .legacyGroup(group) = data.peer {
