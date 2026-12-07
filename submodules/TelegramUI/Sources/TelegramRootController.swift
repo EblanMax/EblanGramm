@@ -220,7 +220,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         let callListController = CallListController(context: self.context, mode: .tab)
         // EblanGramm: Grok tab instead of News ("Новости")
-        let newsController = EblanGrokTabController()
+        let newsController = EblanGrokTabController(context: self.context)
         
         var controllers: [ViewController] = []
         

@@ -101,14 +101,28 @@ enum EblanV6UI {
     }
     
     /// Quick Grok completion using Keychain key (same path as Grok chats).
-    static func grokComplete(system: String, user: String, completion: @escaping (String?) -> Void) {
+    enum GrokPersonaUse {
+        case plain
+        case tone
+        case factual
+    }
+    
+    static func grokComplete(system: String, user: String, persona: GrokPersonaUse = .tone, completion: @escaping (String?) -> Void) {
         guard let key = EblanGrokKeychain.apiKey() else {
             completion(nil)
             return
         }
         let model = UserDefaults.standard.string(forKey: "eblan_grok_model")?.trimmingCharacters(in: .whitespacesAndNewlines)
         let modelName = (model?.isEmpty == false) ? model! : "grok-4.7"
-        let systemFull = system + EblanGrokPersona.systemPromptExtra
+        let systemFull: String
+        switch persona {
+        case .plain:
+            systemFull = system
+        case .tone:
+            systemFull = system + EblanGrokPersona.systemPromptExtra
+        case .factual:
+            systemFull = system + EblanGrokPersona.systemPromptExtraFactual
+        }
         let body: [String: Any] = [
             "model": modelName,
             "messages": [
@@ -230,7 +244,7 @@ enum EblanV6Summarize {
             let joined = lines.suffix(80).joined(separator: "\n")
             body = "Чат «\(title)», непрочитанных ~\(unread). Сообщения:\n\(joined)\n\nСделай краткую выжимку в 3–4 буллета на русском."
         }
-        EblanV6UI.grokComplete(system: "You summarize Telegram chats for the user. Be concise.", user: body) { text in
+        EblanV6UI.grokComplete(system: "You summarize Telegram chats for the user. Be concise and factual.", user: body, persona: .factual) { text in
             loading.dismiss(animated: true) {
                 let result = UIAlertController(title: "Выжимка", message: text ?? "Не удалось получить ответ. Проверь ключ xAI в Grok.", preferredStyle: .alert)
                 result.addAction(UIAlertAction(title: "OK", style: .cancel))
@@ -253,17 +267,21 @@ enum EblanV6AIInput {
             return
         }
         let sheet = UIAlertController(title: "Grok", message: "Что сделать с текстом?", preferredStyle: .actionSheet)
-        let actions: [(String, String)] = [
-            ("Исправить ошибки", "Fix spelling and grammar. Keep the same language. Return only the corrected text."),
-            ("Перевести на английский", "Translate to natural English. Return only the translation."),
-            ("Сделать агрессивнее", "Rewrite more aggressive and blunt, same language. Return only the rewritten text."),
-            ("Сделать вежливее", "Rewrite more polite and soft, same language. Return only the rewritten text.")
+        var actions: [(String, String, EblanV6UI.GrokPersonaUse)] = [
+            ("Исправить ошибки", "Fix spelling and grammar. Keep the same language. Return only the corrected text.", .plain),
+            ("Перевести на английский", "Translate to natural English. Return only the translation.", .plain),
+            ("Сделать агрессивнее", "Rewrite more aggressive and blunt, same language. Return only the rewritten text.", .plain),
+            ("Сделать вежливее", "Rewrite more polite and soft, same language. Return only the rewritten text.", .plain)
         ]
-        for (title, system) in actions {
+        let mode = EblanGrokPersona.mode
+        if mode != .normal && !EblanGrokPersona.systemPromptExtra.isEmpty {
+            actions.append(("В стиле режима «\(mode.title)»", "Rewrite the user's message in the persona's voice and style described below, same language, keep the meaning. Return only the rewritten message text, no comments.", .tone))
+        }
+        for (title, system, persona) in actions {
             sheet.addAction(UIAlertAction(title: title, style: .default, handler: { _ in
                 let loading = UIAlertController(title: "Grok", message: "Думаю…", preferredStyle: .alert)
                 EblanV6UI.present(loading, from: hostView)
-                EblanV6UI.grokComplete(system: system, user: text) { result in
+                EblanV6UI.grokComplete(system: system, user: text, persona: persona) { result in
                     loading.dismiss(animated: true) {
                         completion(result)
                         if result == nil {

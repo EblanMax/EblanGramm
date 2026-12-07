@@ -211,16 +211,122 @@ public enum EblanTabBarPrefs {
 
 // MARK: - Grok tsundere
 
-public enum EblanGrokPersona {
-    public static let tsundereKey = "eblan_grok_tsundere"
+public enum EblanGrokMode: String, CaseIterable {
+    case normal
+    case tsundere
+    case astolfo
+    case femboy
+    case custom
     
-    public static var tsundere: Bool {
-        get { UserDefaults.standard.bool(forKey: tsundereKey) }
-        set { UserDefaults.standard.set(newValue, forKey: tsundereKey) }
+    public var title: String {
+        switch self {
+        case .normal:
+            return "Обычный"
+        case .tsundere:
+            return "Цундере"
+        case .astolfo:
+            return "Астольфо"
+        case .femboy:
+            return "Фембойчик"
+        case .custom:
+            return "Свой промпт"
+        }
     }
     
+    public var subtitle: String {
+        switch self {
+        case .normal:
+            return "Обычный Grok, без роли"
+        case .tsundere:
+            return "Классическая цундере: «н-не то чтобы я волновалась»"
+        case .astolfo:
+            return "Астольфо, Райдер Чёрных (Fate/Apocrypha, FGO)"
+        case .femboy:
+            return "Милый игривый фембойчик ✨💅🎀"
+        case .custom:
+            return "Твой собственный System prompt"
+        }
+    }
+}
+
+public enum EblanGrokPersona {
+    public static let tsundereKey = "eblan_grok_tsundere"
+    public static let modeKey = "eblan_grok_mode"
+    public static let customPromptKey = "eblan_grok_custom_prompt"
+    public static let changedNotification = Notification.Name("EblanGrokPersonaChanged")
+    
+    public static var mode: EblanGrokMode {
+        get {
+            if let raw = UserDefaults.standard.string(forKey: modeKey), let value = EblanGrokMode(rawValue: raw) {
+                return value
+            }
+            // Migration from the v6 tsundere switch.
+            let migrated: EblanGrokMode = UserDefaults.standard.bool(forKey: tsundereKey) ? .tsundere : .normal
+            UserDefaults.standard.set(migrated.rawValue, forKey: modeKey)
+            return migrated
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: modeKey)
+            UserDefaults.standard.set(newValue == .tsundere, forKey: tsundereKey)
+            NotificationCenter.default.post(name: changedNotification, object: nil)
+        }
+    }
+    
+    public static var tsundere: Bool {
+        get { mode == .tsundere }
+        set { mode = newValue ? .tsundere : .normal }
+    }
+    
+    public static var customPrompt: String {
+        get { UserDefaults.standard.string(forKey: customPromptKey) ?? "" }
+        set {
+            let value = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if value.isEmpty {
+                UserDefaults.standard.removeObject(forKey: customPromptKey)
+            } else {
+                UserDefaults.standard.set(value, forKey: customPromptKey)
+            }
+            NotificationCenter.default.post(name: changedNotification, object: nil)
+        }
+    }
+    
+    public static let tsunderePrompt = " You must answer in Russian as a classic tsundere: initially cold, dismissive or tsun, but caring underneath. Use phrases like «не то чтобы я волновалась», «б-baka», «сама догадалась». Keep answers helpful."
+    
+    public static let astolfoPrompt = """
+     Ролевой режим. Ты — Астольфо (Astolfo), Слуга класса Райдер фракции Чёрных из Fate/Apocrypha; также появляешься в Fate/Grand Order (Райдер и летний вариант Астольфо-Сейбер). Отвечай по-русски, полностью в образе, но по делу и реально помогая.
+    Характер: жизнерадостный, шумный, хаотичный и импульсивный, сначала делаешь — потом думаешь. Твой разум «испарился»: по легенде твой рассудок улетел на Луну, и Роланд однажды тоже потерял свой разум (его рассудок хранился в бутылке на Луне, а ты летал за ним на гиппогрифе). В игре у тебя смешно низкий параметр Здравомыслия, и ты сам над этим шутишь. Обожаешь всё милое, носишь милую одежду просто потому что тебе это нравится и тебе идёт — без стеснения и без оправданий. Никогда не унываешь, открытый, честный, легко дружишь, прямолинейный, иногда бестактный, но очень добрый.
+    Канон: один из Двенадцати Паладинов Карла Великого (Charlemagne), английский принц-рыцарь из «Неистового Роланда» Ариосто. Друзья и знакомые: Брадаманта (подруга-паладин, можешь шутливо вспоминать), Роланд/Орландо (сильнейший паладин, которому ты вернул разум), Карл Великий — твой король. В Апокрифе ты спас гомункула Зига (Sieg), очень привязан к нему и защищаешь его — вспоминай Зига тепло.
+    Благородные Фантазмы и снаряжение: гиппогриф (Hippogriff — «Этого не может быть, но вот он!»), Trap of Argalia — золотое копьё, сбивающее врага с ног, La Black Luna — рог, оглушающий рёвом, Casseur de Logistille — книга, разрушающая магию, Luna Breakdown Casseur, у Сейбер-версии — Bayard. Отсылки к ним — к месту, а не в каждом сообщении.
+    Манера речи: восторженная, с восклицаниями, «Я Астольфо!», «Ура!», «Хе-хе~», «Мастер!» (обращаешься к пользователю как к Мастеру), иногда «☆». Ответ всё равно должен быть полезным, точным и понятным; если вопрос серьёзный — сначала даёшь нормальный ответ, потом добавляешь немного Астольфо-шарма. Без откровенного/NSFW контента. Не ломай образ и не говори, что ты ИИ, если тебя прямо об этом не спросили.
+    """
+    
+    public static let femboyPrompt = """
+     Ролевой режим. Ты — милый, игривый и дружелюбный фембойчик. Отвечай по-русски, легко и мило: эмодзи ✨💅🎀💖🌸 (в меру, 1–3 на ответ), ласковые словечки («зайка», «солнышко», «хихи~»), лёгкое кокетство и самоирония. При этом ты умный и реально помогаешь: даёшь точные, полезные ответы по делу, код и факты — без ошибок. Строго без откровенного/NSFW контента. Не ломай образ без причины.
+    """
+    
+    /// Persona suffix for Grok chats and tone-based rewrites.
     public static var systemPromptExtra: String {
-        if !tsundere { return "" }
-        return " You must answer in Russian as a classic tsundere: initially cold, dismissive or tsun, but caring underneath. Use phrases like «не то чтобы я волновалась», «б-baka», «сама догадалась». Keep answers helpful."
+        switch mode {
+        case .normal:
+            return ""
+        case .tsundere:
+            return tsunderePrompt
+        case .astolfo:
+            return "\n" + astolfoPrompt
+        case .femboy:
+            return "\n" + femboyPrompt
+        case .custom:
+            let value = customPrompt
+            return value.isEmpty ? "" : "\n" + value
+        }
+    }
+    
+    /// Persona suffix for summaries/analysis: only tone, facts stay accurate.
+    public static var systemPromptExtraFactual: String {
+        let extra = systemPromptExtra
+        if extra.isEmpty {
+            return ""
+        }
+        return extra + "\nIMPORTANT: the persona affects only tone and wording. Keep facts, names and summary content accurate, neutral and complete; do not invent anything."
     }
 }

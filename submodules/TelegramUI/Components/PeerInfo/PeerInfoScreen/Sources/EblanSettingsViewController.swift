@@ -348,7 +348,7 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
     private let massMentionSwitch = UISwitch()
     private let hideCallsSwitch = UISwitch()
     private let hideContactsSwitch = UISwitch()
-    private let tsundereSwitch = UISwitch()
+    private var grokModeButton: UIButton?
     private let revealCodeField = UITextField()
     private let levelField = UITextField()
     private let starsField = UITextField()
@@ -464,9 +464,9 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
             stack.addArrangedSubview(self.makeSwitchRow(title: "Скрыть «Контакты»", subtitle: "Оставить Чаты, Grok и Настройки", control: self.hideContactsSwitch))
         case .grok:
             stack.addArrangedSubview(self.makeButton(title: "Открыть чаты Grok", action: #selector(self.grokPressed)))
-            self.tsundereSwitch.isOn = EblanGrokPersona.tsundere
-            self.tsundereSwitch.addTarget(self, action: #selector(self.tsundereChanged), for: .valueChanged)
-            stack.addArrangedSubview(self.makeSwitchRow(title: "Режим цундере", subtitle: "Grok отвечает как классическая цундере (по-русски)", control: self.tsundereSwitch))
+            let modeButton = self.makeButton(title: "Режим Grok: \(EblanGrokPersona.mode.title)", action: #selector(self.grokModePressed))
+            self.grokModeButton = modeButton
+            stack.addArrangedSubview(modeButton)
             stack.addArrangedSubview(self.note("История, несколько чатов и тёмный UI — внутри Grok. Ключ xAI в связке ключей. «Пересказать» и умная кнопка ИИ — в чатах Telegram при 50+ непрочитанных / через меню ввода."))
         case .appearance:
             self.premiumSwitch.isOn = EblanFeatures.premiumVisual
@@ -649,8 +649,25 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
         EblanTabBarPrefs.hideContacts = self.hideContactsSwitch.isOn
     }
     
-    @objc private func tsundereChanged() {
-        EblanGrokPersona.tsundere = self.tsundereSwitch.isOn
+    @objc private func grokModePressed() {
+        let current = EblanGrokPersona.mode
+        let sheet = UIAlertController(title: "Режим Grok", message: "Сейчас: \(current.title)", preferredStyle: .actionSheet)
+        for mode in EblanGrokMode.allCases {
+            sheet.addAction(UIAlertAction(title: (mode == current ? "✓ " : "") + mode.title, style: .default, handler: { [weak self] _ in
+                EblanGrokPersona.mode = mode
+                self?.grokModeButton?.setTitle("Режим Grok: \(mode.title)", for: .normal)
+                if mode == .custom && EblanGrokPersona.customPrompt.isEmpty {
+                    self?.statusLabel.text = "Свой промпт пуст: открой Grok → меню → «System prompt»."
+                }
+            }))
+        }
+        sheet.addAction(UIAlertAction(title: "Отмена", style: .cancel, handler: nil))
+        if let popover = sheet.popoverPresentationController {
+            let anchor: UIView = self.grokModeButton ?? self.view
+            popover.sourceView = anchor
+            popover.sourceRect = anchor.bounds
+        }
+        self.present(sheet, animated: true, completion: nil)
     }
 
     
@@ -669,7 +686,7 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
     }
     
     @objc private func grokPressed() {
-        self.navigationController?.pushViewController(EblanGrokChatsViewController(), animated: true)
+        EblanGrokPresent.presentChats(context: self.context, from: self)
     }
     
     @objc private func pluginsPressed() {

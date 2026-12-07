@@ -15,6 +15,8 @@ enum EblanGrokStore {
         var updatedAt: TimeInterval
         var messages: [Message]
         var hasCustomBackground: Bool
+        /// Hidden context for analysis chats (Telegram transcript), sent as a system message.
+        var hiddenContext: String? = nil
     }
     
     private static func rootDirectory() -> URL? {
@@ -32,6 +34,10 @@ enum EblanGrokStore {
     
     static func backgroundUrl(chatId: String) -> URL? {
         return rootDirectory()?.appendingPathComponent("bg-\(chatId).jpg")
+    }
+    
+    static func modeBackgroundUrl(mode: String) -> URL? {
+        return rootDirectory()?.appendingPathComponent("bg-mode-\(mode).jpg")
     }
     
     static func loadChats() -> [Chat] {
