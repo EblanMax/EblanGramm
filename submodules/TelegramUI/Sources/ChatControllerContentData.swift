@@ -969,7 +969,8 @@ extension ChatControllerImpl {
                             }
                         }
                         if let cachedUserData = peerView.cachedData as? CachedUserData {
-                            copyProtectionEnabled = cachedUserData.flags.contains(.copyProtectionEnabled) || cachedUserData.flags.contains(.myCopyProtectionEnabled)
+                            // EblanGramm: optional bypass of "restrict saving content" (leaves myCopyProtectionEnabled for own outgoing UI)
+                            copyProtectionEnabled = !EblanFeatures.saveProtectedMedia && (cachedUserData.flags.contains(.copyProtectionEnabled) || cachedUserData.flags.contains(.myCopyProtectionEnabled))
                             myCopyProtectionEnabled = cachedUserData.flags.contains(.myCopyProtectionEnabled)
                         } else {
                             copyProtectionEnabled = peer.isCopyProtectionEnabled

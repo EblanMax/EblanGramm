@@ -2514,7 +2514,8 @@ public func peerInfoIsCopyProtected(data: PeerInfoScreenData, sharedMediaFromFor
         return data.sharedMediaPeer?.isCopyProtectionEnabled ?? false
     }
     var isCopyProtected = false
-    if let cachedUserData = data.cachedData as? CachedUserData, cachedUserData.flags.contains(.copyProtectionEnabled) || cachedUserData.flags.contains(.myCopyProtectionEnabled) {
+    // EblanGramm: optional bypass of "restrict saving content" for the private 1:1 branch, to match groups/channels (peer.isCopyProtectionEnabled already honors it). Not view-once/secret.
+    if !EblanFeatures.saveProtectedMedia, let cachedUserData = data.cachedData as? CachedUserData, cachedUserData.flags.contains(.copyProtectionEnabled) || cachedUserData.flags.contains(.myCopyProtectionEnabled) {
         isCopyProtected = true
     } else if let peer = data.peer, peer.isCopyProtectionEnabled {
         isCopyProtected = true

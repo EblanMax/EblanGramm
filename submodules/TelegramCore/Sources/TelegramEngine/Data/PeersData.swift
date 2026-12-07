@@ -2388,6 +2388,10 @@ public extension TelegramEngine.EngineData.Item {
                 guard let view = view as? PeerView else {
                     preconditionFailure()
                 }
+                // EblanGramm: optional bypass of channel/group "restrict saving content" (not view-once/secret)
+                if EblanFeatures.saveProtectedMedia {
+                    return false
+                }
                 guard let peer = peerViewMainPeer(view) else {
                     return false
                 }

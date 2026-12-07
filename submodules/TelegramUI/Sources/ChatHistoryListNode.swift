@@ -2467,7 +2467,8 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                             }
                         }
                     } else if case let .cachedPeerData(_, cachedData) = entry, let cachedUserData = cachedData as? CachedUserData {
-                        if !isCopyProtectionEnabled {
+                        // EblanGramm: optional bypass of "restrict saving content" (not view-once/secret)
+                        if !isCopyProtectionEnabled && !EblanFeatures.saveProtectedMedia {
                             isCopyProtectionEnabled = cachedUserData.flags.contains(.copyProtectionEnabled) || cachedUserData.flags.contains(.myCopyProtectionEnabled)
                         }
                     }

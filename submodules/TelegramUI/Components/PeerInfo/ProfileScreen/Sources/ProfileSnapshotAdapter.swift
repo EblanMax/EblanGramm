@@ -151,7 +151,8 @@ extension ProfileSnapshot {
             autoDeleteSeconds = value?.peerValue
         }
         var sharingDisabled = false
-        if let cachedUserData {
+        if let cachedUserData, !EblanFeatures.saveProtectedMedia {
+            // EblanGramm: optional bypass of "restrict saving content" (not view-once/secret)
             sharingDisabled = cachedUserData.flags.contains(.myCopyProtectionEnabled) || cachedUserData.flags.contains(.copyProtectionEnabled)
         }
 
