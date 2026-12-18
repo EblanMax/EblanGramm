@@ -4193,6 +4193,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     
     func updateChatPresentationInterfaceState(_ chatPresentationInterfaceState: ChatPresentationInterfaceState, transition: ContainedViewLayoutTransition, interactive: Bool, forceLayout: Bool, completion: @escaping (ContainedViewLayoutTransition) -> Void) {
         self.selectedMessages = chatPresentationInterfaceState.interfaceState.selectionState?.selectedIds
+        // EblanGramm v8: «Защита» button while messages are selected.
+        EblanDefenseSelectionButton.update(controller: self.controller, state: chatPresentationInterfaceState)
         
         var textStateUpdated = false
         if let textInputPanelNode = self.textInputPanelNode {

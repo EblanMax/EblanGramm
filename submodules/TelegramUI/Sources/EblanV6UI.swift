@@ -297,3 +297,139 @@ enum EblanV6AIInput {
         EblanV6UI.present(sheet, from: hostView)
     }
 }
+
+
+/// EblanGramm v8: «Защита» — Grok drafts a reply defending the user against the selected message(s).
+enum EblanDefense {
+    static func line(for message: Message) -> String? {
+        var text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty {
+            let hasMedia = message.media.contains(where: { !($0 is TelegramMediaWebpage) })
+            if hasMedia {
+                text = "[медиа]"
+            } else {
+                return nil
+            }
+        }
+        let name: String
+        if message.flags.contains(.Incoming) {
+            name = message.author?.debugDisplayTitle ?? "Собеседник"
+        } else {
+            name = "Я"
+        }
+        return "\(name): \(text)"
+    }
+    
+    static func findChatController(from view: UIView?) -> ChatControllerImpl? {
+        var responder: UIResponder? = view
+        while let current = responder {
+            if let controller = current as? ChatControllerImpl {
+                return controller
+            }
+            responder = current.next
+        }
+        return nil
+    }
+    
+    static func run(messages: [Message], hostView: UIView?, chatController: ChatControllerImpl?) {
+        let sorted = messages.sorted(by: { $0.index < $1.index })
+        var lines: [String] = []
+        for message in sorted {
+            if let line = line(for: message) {
+                lines.append(line)
+            }
+        }
+        guard !lines.isEmpty else {
+            let alert = UIAlertController(title: "Защита", message: "В выбранных сообщениях нет текста.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+            EblanV6UI.present(alert, from: hostView)
+            return
+        }
+        let loading = UIAlertController(title: "🛡 Защита", message: "Grok готовит ответ…", preferredStyle: .alert)
+        EblanV6UI.present(loading, from: hostView)
+        let user = "Сообщения из переписки (по порядку):\n" + lines.joined(separator: "\n") + "\n\nПодготовь ответ в защиту моей позиции."
+        EblanV6UI.grokComplete(system: EblanFeatures.defenseSystemPrompt, user: user, persona: .plain) { text in
+            loading.dismiss(animated: true) {
+                guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+                    let fail = UIAlertController(title: "Защита", message: "Не удалось получить ответ. Проверь ключ xAI в настройках Grok.", preferredStyle: .alert)
+                    fail.addAction(UIAlertAction(title: "OK", style: .cancel))
+                    EblanV6UI.present(fail, from: hostView)
+                    return
+                }
+                let result = UIAlertController(title: "🛡 Защита", message: text, preferredStyle: .alert)
+                if let chatController = chatController {
+                    result.addAction(UIAlertAction(title: "Вставить в чат", style: .default, handler: { [weak chatController] _ in
+                        guard let chatController = chatController else {
+                            UIPasteboard.general.string = text
+                            return
+                        }
+                        let current = chatController.presentationInterfaceState.interfaceState.effectiveInputState.inputText.string
+                        let combined = current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? text : current + "\n" + text
+                        chatController.updateTextInputState(ChatTextInputState(inputText: NSAttributedString(string: combined)))
+                    }))
+                }
+                result.addAction(UIAlertAction(title: "Скопировать", style: .default, handler: { _ in
+                    UIPasteboard.general.string = text
+                }))
+                result.addAction(UIAlertAction(title: "Закрыть", style: .cancel))
+                EblanV6UI.present(result, from: hostView)
+            }
+        }
+    }
+    
+    static func runSelected(ids: [EngineMessage.Id], context: AccountContext, hostView: UIView?, chatController: ChatControllerImpl?) {
+        let _ = (context.engine.messages.getMessagesLoadIfNecessary(ids, strategy: .local)
+        |> deliverOnMainQueue).start(next: { result in
+            if case let .result(messages) = result {
+                run(messages: messages, hostView: hostView, chatController: chatController)
+            }
+        })
+    }
+}
+
+
+/// EblanGramm v8: floating «Защита» button shown while messages are selected in a chat.
+enum EblanDefenseSelectionButton {
+    static let tag = 92078
+    
+    static func update(controller: ChatControllerImpl?, state: ChatPresentationInterfaceState) {
+        guard let controller = controller, controller.isNodeLoaded else {
+            return
+        }
+        let view = controller.view!
+        let selected = state.interfaceState.selectionState?.selectedIds ?? Set<EngineMessage.Id>()
+        let isSecret = selected.first?.peerId.namespace == Namespaces.Peer.SecretChat
+        guard !selected.isEmpty, !isSecret else {
+            view.viewWithTag(tag)?.removeFromSuperview()
+            return
+        }
+        if view.viewWithTag(tag) != nil {
+            view.bringSubviewToFront(view.viewWithTag(tag)!)
+            return
+        }
+        let button = UIButton(type: .system)
+        button.tag = tag
+        button.setTitle("  🛡 Защита  ", for: .normal)
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 14.0, weight: .semibold)
+        button.setTitleColor(.white, for: .normal)
+        button.backgroundColor = UIColor(red: 0.45, green: 0.20, blue: 0.95, alpha: 0.95)
+        button.layer.cornerRadius = 18.0
+        button.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(button)
+        NSLayoutConstraint.activate([
+            button.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            button.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -120.0),
+            button.heightAnchor.constraint(equalToConstant: 36.0)
+        ])
+        button.addAction(UIAction { [weak controller] _ in
+            guard let controller = controller else {
+                return
+            }
+            let ids = Array(controller.presentationInterfaceState.interfaceState.selectionState?.selectedIds ?? Set<EngineMessage.Id>())
+            guard !ids.isEmpty else {
+                return
+            }
+            EblanDefense.runSelected(ids: ids, context: controller.context, hostView: controller.view, chatController: controller)
+        }, for: .touchUpInside)
+    }
+}

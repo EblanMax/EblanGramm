@@ -492,6 +492,10 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
             let modeButton = self.makeButton(title: "Режим Grok: \(EblanGrokPersona.mode.title)", action: #selector(self.grokModePressed))
             self.grokModeButton = modeButton
             stack.addArrangedSubview(modeButton)
+            let defensePrompt = EblanFeatures.defenseCustomPrompt
+            let defensePreview = defensePrompt.isEmpty ? "Встроенный" : (defensePrompt.count > 40 ? String(defensePrompt.prefix(40)) + "…" : defensePrompt)
+            stack.addArrangedSubview(self.makeButton(title: "Свой промпт для «Защиты»: \(defensePreview)", action: #selector(self.defensePromptPressed)))
+            stack.addArrangedSubview(self.note("«Защита» — в меню зажатого сообщения или кнопкой при выделении нескольких сообщений. Grok подготовит ответ в твою защиту. Пустой свой промпт = встроенный."))
             stack.addArrangedSubview(self.note("История, несколько чатов и тёмный UI — внутри Grok. Ключ xAI в связке ключей. «Пересказать» и умная кнопка ИИ — в чатах Telegram при 50+ непрочитанных / через меню ввода."))
         case .appearance:
             self.premiumSwitch.isOn = EblanFeatures.premiumVisual
@@ -714,6 +718,24 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
     
     @objc private func ghostForceOfflineChanged() {
         EblanFeatures.ghostForceOffline = self.ghostForceOfflineSwitch.isOn
+    }
+    
+    @objc private func defensePromptPressed() {
+        let alert = UIAlertController(title: "Свой промпт для «Защиты»", message: "Оставь пустым, чтобы использовать встроенный промпт.", preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = "Встроенный"
+            field.text = EblanFeatures.defenseCustomPrompt
+        }
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Сбросить", style: .destructive, handler: { [weak self] _ in
+            EblanFeatures.defenseCustomPrompt = ""
+            self?.statusLabel.text = "Промпт «Защиты»: встроенный."
+        }))
+        alert.addAction(UIAlertAction(title: "Сохранить", style: .default, handler: { [weak self, weak alert] _ in
+            EblanFeatures.defenseCustomPrompt = alert?.textFields?.first?.text ?? ""
+            self?.statusLabel.text = "Промпт «Защиты» сохранён. Переоткрой раздел, чтобы увидеть его."
+        }))
+        self.present(alert, animated: true)
     }
     
     @objc private func ghostDontReadChanged() {

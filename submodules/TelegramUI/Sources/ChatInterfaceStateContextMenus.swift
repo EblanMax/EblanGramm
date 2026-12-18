@@ -2571,6 +2571,22 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             }
         }
         
+        // EblanGramm v8: «Защита» — Grok drafts a reply defending the user.
+        if !messages.isEmpty && messages[0].id.peerId.namespace != Namespaces.Peer.SecretChat {
+            let eblanDefenseMessages = messages
+            let eblanHostView: UIView? = controllerInteraction.navigationController()?.topViewController?.view ?? controllerInteraction.navigationController()?.view
+            if !actions.isEmpty {
+                actions.append(.separator)
+            }
+            actions.append(.action(ContextMenuActionItem(text: "Защита", icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/AntiSpam"), color: theme.contextMenu.primaryColor)
+            }, action: { _, f in
+                f(.dismissWithoutContent)
+                let hostView = eblanHostView
+                EblanDefense.run(messages: eblanDefenseMessages, hostView: hostView, chatController: EblanDefense.findChatController(from: hostView))
+            })))
+        }
+        
         return ContextController.Items(content: .list(actions), tip: nil)
     }
 }

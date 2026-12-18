@@ -595,3 +595,35 @@ enum EblanGhostOptions {
         return EblanGhostMode.isEnabled || EblanFeatures.ghostDontReadMessages
     }
 }
+
+// MARK: - v8: «Защита» — Grok drafts a firm reply defending the user
+
+public extension EblanFeatures {
+    static let defenseCustomPromptKey = "eblan_defense_custom_prompt"
+    
+    /// «Свой промпт для «Защиты»». Empty: the built-in prompt is used.
+    static var defenseCustomPrompt: String {
+        get { return UserDefaults.standard.string(forKey: defenseCustomPromptKey) ?? "" }
+        set {
+            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                UserDefaults.standard.removeObject(forKey: defenseCustomPromptKey)
+            } else {
+                UserDefaults.standard.set(trimmed, forKey: defenseCustomPromptKey)
+            }
+        }
+    }
+    
+    static let defenseDefaultPrompt = """
+    Ты — помощник пользователя в Telegram. Тебе показывают одно или несколько сообщений из переписки. \
+    Твоя задача — защитить позицию пользователя от агрессивных, грубых или манипулятивных сообщений: \
+    уверенно, твёрдо и с остроумием разобрать слабые аргументы собеседника, обозначить чёткие границы \
+    и подготовить короткий готовый к отправке ответ на русском языке от лица пользователя. \
+    Без мата, оскорблений, унижений и перехода на личности. Верни только текст ответа, без пояснений и кавычек.
+    """
+    
+    static var defenseSystemPrompt: String {
+        let custom = EblanFeatures.defenseCustomPrompt
+        return custom.isEmpty ? EblanFeatures.defenseDefaultPrompt : custom
+    }
+}
