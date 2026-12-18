@@ -1388,6 +1388,8 @@ public class Account {
         self.stateManager = AccountStateManager(accountPeerId: self.peerId, accountManager: accountManager, postbox: self.postbox, network: self.network, callSessionManager: self.callSessionManager, shouldKeepOnlinePresence: self.shouldKeepOnlinePresence.get(), applicationInForeground: self.applicationInForeground.get(), peerInputActivityManager: self.peerInputActivityManager, auxiliaryMethods: auxiliaryMethods, ignoresShortSentMessages: supplementary, useLeanSyncCore: useLeanSyncCore)
         
         self.viewTracker = AccountViewTracker(account: self)
+        // EblanGramm v8: anti-delete copies kept deleted messages to Saved Messages through this account.
+        EblanAntiDeleteAccounts.shared.register(self)
         // The core path's follow-ups draw their sources as loading from the first commit on (M7b).
         self.stateManager.setPendingMessageReferences(self.viewTracker.pendingMessageReferences)
         self.viewTracker.resetPeerHoleManagement = { [weak self] peerId in

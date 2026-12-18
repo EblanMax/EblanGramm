@@ -223,7 +223,7 @@ func managedReadReactionOrPollVoteActions(postbox: Postbox, network: Network, st
 }
 
 private func synchronizeConsumeMessageContents(transaction: Transaction, postbox: Postbox, network: Network, stateManager: AccountStateManager, id: MessageId) -> Signal<Void, NoError> {
-    if EblanGhostBlacklist.blocks(id.peerId) {
+    if EblanGhostOptions.dontRead(peerId: id.peerId) {
         return .complete()
     }
     if id.peerId.namespace == Namespaces.Peer.CloudUser || id.peerId.namespace == Namespaces.Peer.CloudGroup {
@@ -295,6 +295,10 @@ private func synchronizeConsumeMessageContents(transaction: Transaction, postbox
 }
 
 private func synchronizeReadMessageReactionsOrPollVotes(transaction: Transaction, postbox: Postbox, network: Network, stateManager: AccountStateManager, id: MessageId) -> Signal<Void, NoError> {
+    // EblanGramm v8: «Не отмечать сообщения прочитанными» also covers read reactions / poll votes.
+    if EblanGhostOptions.dontRead(peerId: id.peerId) {
+        return .complete()
+    }
     if id.peerId.namespace == Namespaces.Peer.CloudUser || id.peerId.namespace == Namespaces.Peer.CloudGroup {
         return requestRetryingTransientErrors(network.request(Api.functions.messages.readMessageContents(id: [id.id])), logTag: "ConsumePersonalMessagesActions", describe: { "messages.readMessageContents" })
         |> map(Optional.init)

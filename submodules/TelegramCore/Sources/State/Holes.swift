@@ -802,7 +802,13 @@ func historyFillStore(transaction: Transaction, postbox: Postbox, source: FetchM
         var reopenedIds: [MessageId] = []
         if let confirmation = confirmation, let reconciliation = reconciliation {
             applyStoredMessageConfirmation(transaction: transaction, accountPeerId: accountPeerId, mediaBox: postbox.mediaBox, confirmation: confirmation, versions: reconciliation.versions)
-            reopenedIds = transaction.filterStoredMessageIds(confirmation.missing).filter { closedRange.contains($0.id) }.sorted()
+            reopenedIds = transaction.filterStoredMessageIds(confirmation.missing).filter { id in
+                // EblanGramm v8: a message kept on purpose with the «удалено» mark is not reopened as a hole.
+                if let kept = transaction.getMessage(id), kept.isMarkedDeletedLocally {
+                    return false
+                }
+                return closedRange.contains(id.id)
+            }.sorted()
         }
 
         // The holes kept below a newer message stored while the fill was in flight: the close skips them.

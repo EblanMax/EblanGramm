@@ -339,7 +339,12 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
     private let section: EblanSettingsSection
     private let context: AccountContext?
     private let ghostSwitch = UISwitch()
+    private let ghostHideTypingSwitch = UISwitch()
+    private let ghostForceOfflineSwitch = UISwitch()
+    private let ghostDontReadSwitch = UISwitch()
     private let keepDeletedSwitch = UISwitch()
+    private let saveDeletedToSavedSwitch = UISwitch()
+    private let saveEditHistorySwitch = UISwitch()
     private let saveProtectedSwitch = UISwitch()
     private let premiumSwitch = UISwitch()
     private let hideAuthSwitch = UISwitch()
@@ -426,6 +431,17 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
             self.ghostSwitch.isOn = EblanGhostMode.isEnabled
             self.ghostSwitch.addTarget(self, action: #selector(self.ghostChanged), for: .valueChanged)
             stack.addArrangedSubview(self.makeSwitchRow(title: "Режим призрака", subtitle: "Не отправлять «прочитано», «печатает» и «в сети»", control: self.ghostSwitch))
+            stack.addArrangedSubview(self.makeHeader("Режим призрака — отдельные опции"))
+            self.ghostHideTypingSwitch.isOn = EblanFeatures.ghostHideTyping
+            self.ghostHideTypingSwitch.addTarget(self, action: #selector(self.ghostHideTypingChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Скрывать статус «печатает…»", subtitle: "Собеседник не видит, что ты печатаешь, записываешь голосовое и т.п.", control: self.ghostHideTypingSwitch))
+            self.ghostForceOfflineSwitch.isOn = EblanFeatures.ghostForceOffline
+            self.ghostForceOfflineSwitch.addTarget(self, action: #selector(self.ghostForceOfflineChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Всегда офлайн", subtitle: "Не отправлять «в сети» (блокировать updateStatus)", control: self.ghostForceOfflineSwitch))
+            self.ghostDontReadSwitch.isOn = EblanFeatures.ghostDontReadMessages
+            self.ghostDontReadSwitch.addTarget(self, action: #selector(self.ghostDontReadChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Не отмечать сообщения прочитанными", subtitle: "Прочтение остаётся только у тебя, собеседник не видит «прочитано»", control: self.ghostDontReadSwitch))
+            stack.addArrangedSubview(self.note("Эти три опции работают независимо друг от друга и от общего «Режима призрака» выше. Если общий режим включён, скрывается всё сразу. Секретные чаты не затрагиваются."))
             stack.addArrangedSubview(self.note("Точечный призрак: в профиле чата кнопка «Призрак только для этого чата» — работает даже когда глобальный призрак выключен."))
             stack.addArrangedSubview(self.makeHeader("Скрытые чаты"))
             self.hideAuthSwitch.isOn = EblanHiddenChats.requireAuth
@@ -437,10 +453,19 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
             stack.addArrangedSubview(self.note("Скрыть чат — из профиля. Показать снова: введи код в поиске чатов. Самоуничтожающиеся медиа не трогаем."))
             stack.addArrangedSubview(self.makeButton(title: "Спрятать скрытые снова", action: #selector(self.lockHiddenPressed)))
         case .chats:
-            let keepDeleted = UserDefaults.standard.object(forKey: "eblan_keep_deleted") as? Bool ?? true
-            self.keepDeletedSwitch.isOn = keepDeleted
+            stack.addArrangedSubview(self.makeHeader("Анти-удаление и правки"))
+            self.keepDeletedSwitch.isOn = EblanFeatures.antiDeleteMessages
             self.keepDeletedSwitch.addTarget(self, action: #selector(self.keepDeletedChanged), for: .valueChanged)
             stack.addArrangedSubview(self.makeSwitchRow(title: "Сохранять удалённые сообщения", subtitle: "Показывать их с пометкой «удалено»", control: self.keepDeletedSwitch))
+            
+            self.saveDeletedToSavedSwitch.isOn = EblanFeatures.antiDeleteSaveToSaved
+            self.saveDeletedToSavedSwitch.addTarget(self, action: #selector(self.saveDeletedToSavedChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Копировать удалённые в Избранное", subtitle: "До 5 сообщений за раз; скачанные фото и видео прикладываются", control: self.saveDeletedToSavedSwitch))
+            stack.addArrangedSubview(self.note("Удалённые сообщения остаются в чате с пометкой «удалено», а скачанные медиа копируются в защищённую папку. Исчезающие и одноразовые медиа, чаты с автоудалением и секретные чаты не затрагиваются — они удаляются как обычно."))
+            
+            self.saveEditHistorySwitch.isOn = EblanFeatures.saveEditHistory
+            self.saveEditHistorySwitch.addTarget(self, action: #selector(self.saveEditHistoryChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Сохранять историю правок", subtitle: "Под изменённым сообщением — заметка «Изменено с … на …»", control: self.saveEditHistorySwitch))
             
             self.saveProtectedSwitch.isOn = EblanFeatures.saveProtectedMedia
             self.saveProtectedSwitch.addTarget(self, action: #selector(self.saveProtectedChanged), for: .valueChanged)
@@ -673,6 +698,26 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
     
     @objc private func keepDeletedChanged() {
         UserDefaults.standard.set(self.keepDeletedSwitch.isOn, forKey: "eblan_keep_deleted")
+    }
+    
+    @objc private func saveDeletedToSavedChanged() {
+        EblanFeatures.antiDeleteSaveToSaved = self.saveDeletedToSavedSwitch.isOn
+    }
+    
+    @objc private func saveEditHistoryChanged() {
+        EblanFeatures.saveEditHistory = self.saveEditHistorySwitch.isOn
+    }
+    
+    @objc private func ghostHideTypingChanged() {
+        EblanFeatures.ghostHideTyping = self.ghostHideTypingSwitch.isOn
+    }
+    
+    @objc private func ghostForceOfflineChanged() {
+        EblanFeatures.ghostForceOffline = self.ghostForceOfflineSwitch.isOn
+    }
+    
+    @objc private func ghostDontReadChanged() {
+        EblanFeatures.ghostDontReadMessages = self.ghostDontReadSwitch.isOn
     }
     
     @objc private func saveProtectedChanged() {

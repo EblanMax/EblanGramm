@@ -360,7 +360,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                 }
                 
                 var rawText: String
-                let attributedText: NSAttributedString
+                var attributedText: NSAttributedString
                 var messageEntities: [MessageTextEntity]?
                 
                 var mediaDuration: Double? = nil
@@ -626,6 +626,14 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     attributedText = NSAttributedString(string: rawText, font: textFont, textColor: messageTheme.primaryTextColor)
                 } else {
                     attributedText = NSAttributedString(string: " ", font: textFont, textColor: messageTheme.primaryTextColor)
+                }
+                
+                // EblanGramm v8: local edit history note under the text («Изменено с … на …»).
+                if EblanFeatures.saveEditHistory, let eblanEditSummary = EblanFeatures.editHistorySummary(for: item.message.id) {
+                    let eblanNote = NSMutableAttributedString(attributedString: attributedText)
+                    let eblanNoteFont = messageBodyFonts.body.italic
+                    eblanNote.append(NSAttributedString(string: "\n\n✏️ " + eblanEditSummary, font: eblanNoteFont, textColor: messageTheme.secondaryTextColor))
+                    attributedText = eblanNote
                 }
                 
                 // The custom-emoji attribute is not re-applied here: `stringWithAppliedEntities`

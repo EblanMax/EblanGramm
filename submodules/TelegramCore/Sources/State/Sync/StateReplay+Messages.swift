@@ -324,45 +324,38 @@ extension ReplayContext {
         deleteEphemeralMessages(transaction: transaction, peerId: peerId, ids: ids)
     }
     
-    /// EblanGramm: marks the stored cloud messages as deleted instead of removing them. Returns the ids that were
-    /// kept. Secret chats and anything not stored are left to the regular deletion.
+    /// EblanGramm v8: marks the stored ordinary cloud messages as deleted instead of removing them. Returns the ids
+    /// that were kept. Secret chats, disappearing / view-once media and messages in auto-delete chats are not kept.
     func eblanMarkMessagesDeleted(_ ids: [MessageId]) -> Set<MessageId> {
-        var kept = Set<MessageId>()
-        if !EblanKeepDeletedMessages.isEnabled {
-            return kept
-        }
-        let now = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
-        for id in ids {
-            if id.peerId.namespace == Namespaces.Peer.SecretChat || id.namespace != Namespaces.Message.Cloud {
-                continue
-            }
-            guard let message = transaction.getMessage(id) else {
-                continue
-            }
-            kept.insert(id)
-            if message.isMarkedDeletedLocally {
-                continue
-            }
-            transaction.updateMessage(id, update: { currentMessage in
-                let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
-                var attributes = currentMessage.attributes
-                attributes.append(DeletedMessageAttribute(deletedAt: now))
-                return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: attributes, media: currentMessage.media))
-            })
-        }
-        return kept
+        return EblanAntiDelete.keepDeletedMessages(transaction: transaction, mediaBox: mediaBox, ids: ids)
     }
     
     func applyDeleteMessagesWithGlobalIds(_ ids: [Int32]) {
         // An id that names no stored message names no chat: the counters that could count it are forgotten.
         let attributed = transaction.messageIdsForGlobalIds(ids).count
-        if EblanKeepDeletedMessages.isEnabled {
-            // EblanGramm: global ids name only cloud messages of private chats and basic groups; keep them, marked.
-            let _ = self.eblanMarkMessagesDeleted(transaction.messageIdsForGlobalIds(ids))
-            if attributed < Set(ids).count {
-                forgetMessageCountersOfUnattributedIds(transaction: transaction)
+        if EblanFeatures.antiDeleteMessages {
+            // EblanGramm v8: global ids name only cloud messages of private chats and basic groups; keep the ordinary
+            // ones, marked. The rest (disappearing media, auto-delete chats) are deleted below.
+            let keptIds = self.eblanMarkMessagesDeleted(transaction.messageIdsForGlobalIds(ids))
+            if !keptIds.isEmpty {
+                let rest = ids.filter { globalId in
+                    return !transaction.messageIdsForGlobalIds([globalId]).contains(where: { keptIds.contains($0) })
+                }
+                if !rest.isEmpty {
+                    var keptResourceIds: [MediaResourceId] = []
+                    transaction.deleteMessagesWithGlobalIds(rest, forEachMedia: { media in
+                        addMessageMediaResourceIdsToRemove(media: media, resourceIds: &keptResourceIds)
+                    })
+                    if !keptResourceIds.isEmpty {
+                        let _ = mediaBox.removeCachedResources(Array(Set(keptResourceIds)), force: true).start()
+                    }
+                    deletedMessageIds.append(contentsOf: rest.map { .global($0) })
+                }
+                if attributed < Set(ids).count {
+                    forgetMessageCountersOfUnattributedIds(transaction: transaction)
+                }
+                return
             }
-            return
         }
         var resourceIds: [MediaResourceId] = []
         transaction.deleteMessagesWithGlobalIds(ids, forEachMedia: { media in
@@ -413,6 +406,16 @@ extension ReplayContext {
                 editAt = Int32(Date().timeIntervalSince1970)
             }
             EblanEditHistory.append(messageId: id, previousText: previous.text, editedAt: editAt)
+        }
+        // EblanGramm v8: remember what the text was changed from and to (ordinary messages only).
+        if EblanFeatures.saveEditHistory, let previous = transaction.getMessage(id), previous.text != message.text, !previous.text.isEmpty, EblanAntiDelete.canKeep(previous) {
+            let editAt: Int32
+            if let attr = message.attributes.first(where: { $0 is EditedMessageAttribute }) as? EditedMessageAttribute {
+                editAt = attr.date
+            } else {
+                editAt = Int32(Date().timeIntervalSince1970)
+            }
+            EblanEditChangeStore.append(messageId: id, oldText: previous.text, newText: message.text, timestamp: editAt)
         }
         transaction.updateMessage(id, update: { previousMessage in
             let peers: [PeerId:Peer] = previousMessage.peers.reduce([:], { current, value in

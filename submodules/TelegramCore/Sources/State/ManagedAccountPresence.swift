@@ -44,7 +44,7 @@ private final class AccountPresenceManagerImpl {
     
     private func updatePresence(_ requestedOnline: Bool) {
         // ghost mode: never appear online
-        let isOnline = requestedOnline && !EblanGhostMode.isEnabled
+        let isOnline = requestedOnline && !EblanGhostOptions.forceOffline
         let request: Signal<Api.Bool, MTRpcError>
         if isOnline {
             let timer = SignalKitTimer(timeout: 30.0, repeat: false, completion: { [weak self] in

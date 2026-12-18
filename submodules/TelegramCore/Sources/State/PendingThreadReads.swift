@@ -97,7 +97,7 @@ private func pushThreadRead(postbox: Postbox, network: Network, item: PendingThr
         return .discussion(inputPeer)
     }
     |> mapToSignal { request -> Signal<Never, NoError> in
-        if EblanGhostBlacklist.blocks(peerId) {
+        if EblanGhostOptions.dontRead(peerId: peerId) {
             // ghost mode / per-chat blacklist: keep the thread read queued locally, send nothing
             return .complete()
         }

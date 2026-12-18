@@ -138,7 +138,7 @@ private func syncCorePeerReadPush(postbox: Postbox, network: Network, peerId: Pe
         guard peerKeepsReadState(peer), let (namespace, readState) = local else {
             return .single(.pushed(content: SyncCoreReadStateAnswerBox(.nothing)))
         }
-        if EblanGhostBlacklist.blocks(peerId) {
+        if EblanGhostOptions.dontRead(peerId: peerId) {
             // ghost mode / per-chat blacklist: the read mark stays local, nothing is sent
             return .single(.pushed(content: SyncCoreReadStateAnswerBox(.nothing)))
         }
@@ -296,7 +296,7 @@ private func syncCoreThreadReadPush(postbox: Postbox, network: Network, peerId: 
         return .discussion(inputPeer)
     }
     |> mapToSignal { request -> Signal<SyncCoreReadStateAnswer, NoError> in
-        if EblanGhostBlacklist.blocks(peerId) {
+        if EblanGhostOptions.dontRead(peerId: peerId) {
             // ghost mode / per-chat blacklist: the thread read stays local, nothing is sent
             return .single(.pushed(content: SyncCoreReadStateAnswerBox(.threadPushed(maxId: maxId))))
         }

@@ -269,9 +269,15 @@ func confirmStoredMessagesOnce(accountPeerId: PeerId, postbox: Postbox, source: 
 /// Returns the ids it deleted: the private-chat and basic-group ones, then the channel ones, each in the order given.
 @discardableResult
 func deleteStoredMessagesAsReceivedDeletion(transaction: Transaction, mediaBox: MediaBox, ids: [MessageId]) -> [MessageId] {
+    // EblanGramm v8: ordinary messages the server no longer has (found by a history fill's confirmation or the
+    // account reset) are kept, marked «удалено», instead of being deleted.
+    let eblanKeptIds = EblanAntiDelete.keepDeletedMessages(transaction: transaction, mediaBox: mediaBox, ids: ids)
     var regularIds: [MessageId] = []
     var channelIds: [MessageId] = []
     for id in ids {
+        if eblanKeptIds.contains(id) {
+            continue
+        }
         if id.peerId.namespace == Namespaces.Peer.CloudChannel {
             channelIds.append(id)
         } else {
