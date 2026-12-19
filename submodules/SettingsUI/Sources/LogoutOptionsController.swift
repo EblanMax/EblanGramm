@@ -12,8 +12,6 @@ import AccountContext
 import AlertUI
 import PresentationDataUtils
 import UrlHandling
-import AccountUtils
-import PremiumUI
 import StorageUsageScreen
 import TelegramStringFormatting
 import WalletContext
@@ -138,41 +136,10 @@ public func logoutOptionsController(context: AccountContext, navigationControlle
     let logoutConfirmationDisposable = MetaDisposable()
     
     let arguments = LogoutOptionsItemArguments(addAccount: {
-        let _ = (activeAccountsAndPeers(context: context)
-        |> take(1)
-        |> deliverOnMainQueue
-        ).start(next: { accountAndPeer, accountsAndPeers in
-            var maximumAvailableAccounts: Int = 3
-            if accountAndPeer?.1.isPremium == true && !context.account.testingEnvironment {
-                maximumAvailableAccounts = 4
-            }
-            var count: Int = 1
-            for (accountContext, peer, _) in accountsAndPeers {
-                if !accountContext.account.testingEnvironment {
-                    if peer.isPremium {
-                        maximumAvailableAccounts = 4
-                    }
-                    count += 1
-                }
-            }
-            
-            if count >= maximumAvailableAccounts {
-                var replaceImpl: ((ViewController) -> Void)?
-                let controller = PremiumLimitScreen(context: context, subject: .accounts, count: Int32(count), action: {
-                    let controller = PremiumIntroScreen(context: context, source: .accounts)
-                    replaceImpl?(controller)
-                    return true
-                })
-                replaceImpl = { [weak controller] c in
-                    controller?.replace(with: c)
-                }
-                pushControllerImpl?(controller)
-            } else {
-                context.sharedContext.beginNewAuth(testingEnvironment: context.account.testingEnvironment)
-                
-                dismissImpl?()
-            }
-        })
+        // EblanGramm: the client-side account limit (3 / 4 with Premium) is removed; always start a new login.
+        context.sharedContext.beginNewAuth(testingEnvironment: context.account.testingEnvironment)
+        
+        dismissImpl?()
     }, setPasscode: {
         let _ = passcodeOptionsAccessController(context: context, replaceController: { controller in
             replaceTopControllerImpl?(controller)

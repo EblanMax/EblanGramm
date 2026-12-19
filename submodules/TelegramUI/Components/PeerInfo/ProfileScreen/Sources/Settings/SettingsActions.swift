@@ -10,7 +10,6 @@ import PeerInfoStoryGridScreen
 import CallListUI
 import ContactListUI
 import PassportUI
-import AccountUtils
 import OverlayStatusController
 import PremiumUI
 import PresentationDataUtils
@@ -19,7 +18,6 @@ import InstantPageCache
 import WalletContext
 import UndoUI
 import PeerNameColorScreen
-import SettingsModel
 
 /// Where a Settings row (or one of its actions) goes: today's `PeerInfoSettingsSection` (`PeerInfoScreen.swift`), for
 /// the Settings tab.
@@ -344,33 +342,9 @@ extension SettingsScreen {
         }
     }
 
-    /// Today's Add Account (PSA:225-263): the Premium limit screen at the limit (`settingsAddAccountLimit`), else a new
-    /// authorization.
+    /// EblanGramm: the client-side account limit (3 / 4 with Premium) is removed; always start a new authorization.
     func addAccount() {
-        let context = self.context
-        let _ = (activeAccountsAndPeers(context: context)
-        |> take(1)
-        |> deliverOnMainQueue).startStandalone(next: { accountAndPeer, accountsAndPeers in
-            let current = SettingsAccountKind(isPremium: accountAndPeer?.1.isPremium == true, isTest: context.account.testingEnvironment)
-            let others = accountsAndPeers.map { SettingsAccountKind(isPremium: $0.1.isPremium, isTest: $0.0.account.testingEnvironment) }
-            let limit = settingsAddAccountLimit(current: current, others: others)
-            if limit.reached {
-                var replaceImpl: ((ViewController) -> Void)?
-                let controller = PremiumLimitScreen(context: context, subject: .accounts, count: Int32(limit.count), action: {
-                    let controller = PremiumIntroScreen(context: context, source: .accounts)
-                    replaceImpl?(controller)
-                    return true
-                })
-                replaceImpl = { [weak controller] c in
-                    controller?.replace(with: c)
-                }
-                if let navigationController = context.sharedContext.mainWindow?.viewController as? NavigationController {
-                    navigationController.pushViewController(controller)
-                }
-            } else {
-                context.sharedContext.beginNewAuth(testingEnvironment: context.account.testingEnvironment)
-            }
-        })
+        self.context.sharedContext.beginNewAuth(testingEnvironment: self.context.account.testingEnvironment)
     }
 
     func setupFaqIfNeeded() {
