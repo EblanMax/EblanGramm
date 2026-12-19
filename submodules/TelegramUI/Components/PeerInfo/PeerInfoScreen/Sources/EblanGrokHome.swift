@@ -10,7 +10,7 @@ import PhotosUI
 
 /// EblanGramm: xAI chat completions shared by the Grok home and chat analysis.
 enum EblanGrokAPI {
-    static let baseSystemPrompt = "You are Grok, a helpful assistant inside the EblanGramm Telegram client. Answer in the user's language."
+    static let baseSystemPrompt = "You are Grok, a helpful assistant inside the EblanGramm Telegram client. Answer in the user's language. When the user asks to play, watch, open, or search something on YouTube or in the browser/web (for example \"включи на ютубе ...\", \"найди на ютубе ...\", \"открой в браузере ...\", \"открой сайт ...\"), reply briefly and append ONE command tag at the very end of your message: [EBLAN_YOUTUBE: <exact search query or https:// URL>] or [EBLAN_BROWSER: <exact search query or https:// URL>]. Only include a tag when the user actually wants to open YouTube or a website/browser."
     
     static func complete(messages: [[String: String]], completion: @escaping (String?, String?) -> Void) {
         guard let apiKey = EblanGrokSettings.apiKey() else {
@@ -1195,6 +1195,7 @@ final class EblanGrokHomeViewController: UIViewController, UITableViewDataSource
         self.sendButton.isEnabled = false
         self.reloadRows()
         let chatId = chat.id
+        let lastUserText = chat.messages.last(where: { $0.role == "user" })?.content ?? ""
         EblanGrokAPI.complete(messages: messages, completion: { [weak self] answer, failure in
             guard let self = self else {
                 return
@@ -1206,7 +1207,11 @@ final class EblanGrokHomeViewController: UIViewController, UITableViewDataSource
                 return
             }
             if let answer = answer {
-                current.messages.append(EblanGrokStore.Message(role: "assistant", content: answer, createdAt: Date().timeIntervalSince1970))
+                let processed = EblanFloatingVideoManager.shared.processGrokReply(answer)
+                if !processed.triggered && !lastUserText.isEmpty {
+                    _ = EblanFloatingVideoManager.shared.handleDirectUserCommandIfNeeded(userText: lastUserText)
+                }
+                current.messages.append(EblanGrokStore.Message(role: "assistant", content: processed.cleanedText, createdAt: Date().timeIntervalSince1970))
                 current.updatedAt = Date().timeIntervalSince1970
                 EblanGrokStore.updateChat(current)
             }

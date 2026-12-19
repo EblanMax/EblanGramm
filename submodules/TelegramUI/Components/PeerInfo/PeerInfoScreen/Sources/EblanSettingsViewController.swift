@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
+import Display
 import TelegramCore
 import AccountContext
 import SwiftSignalKit
@@ -201,7 +202,7 @@ final class EblanSettingsViewController: UIViewController {
             ("Grok и ИИ", "sparkles", UIColor(red: 0.95, green: 0.30, blue: 0.45, alpha: 1.0), .grok),
             ("Оформление", "paintbrush.fill", UIColor(red: 1.0, green: 0.58, blue: 0.20, alpha: 1.0), .appearance),
             ("Проигрыватель", "music.note.list", UIColor(red: 0.95, green: 0.35, blue: 0.70, alpha: 1.0), .player),
-            ("Клиент", "wrench.and.screwdriver.fill", UIColor(red: 0.30, green: 0.78, blue: 0.45, alpha: 1.0), .client)
+            ("Функционал и клиент", "wrench.and.screwdriver.fill", UIColor(red: 0.30, green: 0.78, blue: 0.45, alpha: 1.0), .client)
         ]
         
         for (index, row) in rows.enumerated() {
@@ -353,6 +354,7 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
     private let massMentionSwitch = UISwitch()
     private let hideCallsSwitch = UISwitch()
     private let hideContactsSwitch = UISwitch()
+    private let floatingVideoSwitch = UISwitch()
     private var grokModeButton: UIButton?
     private let revealCodeField = UITextField()
     private let levelField = UITextField()
@@ -398,7 +400,7 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
         case .player:
             self.title = "Проигрыватель"
         case .client:
-            self.title = "Клиент"
+            self.title = "Функционал и клиент"
         }
         
         let scrollView = UIScrollView()
@@ -539,6 +541,8 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
             
             stack.addArrangedSubview(self.makeHeader("Фон списка чатов и настроек"))
             stack.addArrangedSubview(self.makeButton(title: "Выбрать фото для фона", action: #selector(self.pickUIBackgroundPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Выбрать видео для фона", action: #selector(self.pickUIBackgroundVideoPressed)))
+            stack.addArrangedSubview(self.makeButton(title: "Убрать видеофон", action: #selector(self.removeUIBackgroundVideoPressed)))
             stack.addArrangedSubview(self.makeButton(title: "Убрать фон", action: #selector(self.removeUIBackgroundPressed)))
             let alphaLabel = UILabel()
             alphaLabel.text = "Яркость фона"
@@ -561,6 +565,12 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
             stack.addArrangedSubview(self.makeButton(title: "Сохранить цвет акцента", action: #selector(self.saveAccentPressed)))
             stack.addArrangedSubview(self.makeButton(title: "Сбросить цвет акцента", action: #selector(self.resetAccentPressed)))
         case .client:
+            stack.addArrangedSubview(self.makeHeader("Плавающее видео‑окно (YouTube / Браузер)"))
+            self.floatingVideoSwitch.isOn = EblanFloatingVideoManager.isEnabled
+            self.floatingVideoSwitch.addTarget(self, action: #selector(self.floatingVideoChanged), for: .valueChanged)
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Плавающее видео‑окно", subtitle: "Лёгкая иконка поверх чатов для YouTube и браузера. Можно просить Grok включить видео или открыть сайт.", control: self.floatingVideoSwitch))
+            stack.addArrangedSubview(self.makeButton(title: "Открыть YouTube / Браузер", action: #selector(self.openFloatingVideoPressed)))
+            stack.addArrangedSubview(self.makeHeader("Плагины"))
             stack.addArrangedSubview(self.makeButton(title: "Плагины (JavaScript)", action: #selector(self.pluginsPressed)))
             stack.addArrangedSubview(self.note("Плагины — локальные .js без сети и UI. Пример выключен по умолчанию."))
         }
@@ -887,16 +897,42 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
     @objc private func pickUIBackgroundPressed() {
         self.presentImagePicker(purpose: .uiBackground)
     }
+
+    @objc private func pickUIBackgroundVideoPressed() {
+        self.pickerPurpose = .uiBackgroundVideo
+        var configuration = PHPickerConfiguration()
+        configuration.selectionLimit = 1
+        configuration.filter = PHPickerFilter.videos
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = self
+        self.present(picker, animated: true, completion: nil)
+    }
+
+    @objc private func removeUIBackgroundVideoPressed() {
+        EblanUIBackground.removeVideoFiles()
+        NotificationCenter.default.post(name: EblanUIBackground.changedNotification, object: nil)
+        self.statusLabel.text = "Видеофон убран."
+    }
     
     @objc private func removeUIBackgroundPressed() {
-        if let url = EblanFeatures.uiBackgroundUrl() {
-            try? FileManager.default.removeItem(at: url)
-        }
+        EblanUIBackground.removeAllFiles()
+        NotificationCenter.default.post(name: EblanUIBackground.changedNotification, object: nil)
         self.statusLabel.text = "Фон убран."
     }
     
     @objc private func backgroundAlphaChanged() {
         EblanFeatures.uiBackgroundAlpha = Double(self.backgroundAlphaSlider.value)
+        NotificationCenter.default.post(name: EblanUIBackground.changedNotification, object: nil)
+    }
+
+    @objc private func floatingVideoChanged() {
+        EblanFloatingVideoManager.isEnabled = self.floatingVideoSwitch.isOn
+        self.statusLabel.text = self.floatingVideoSwitch.isOn ? "Плавающее окно включено." : "Плавающее окно выключено."
+    }
+
+    @objc private func openFloatingVideoPressed() {
+        self.floatingVideoSwitch.isOn = true
+        EblanFloatingVideoManager.shared.openExpanded()
     }
     
     private static func scaledImage(_ image: UIImage, maxSide: CGFloat, square: Bool) -> UIImage {
@@ -1027,6 +1063,27 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
         switch purpose {
         case .profileBackground:
             break
+        case .uiBackgroundVideo:
+            if provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) {
+                provider.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { [weak self] url, _ in
+                    var success = false
+                    if let url = url {
+                        let ext = url.pathExtension.lowercased() == "mp4" ? "mp4" : "mov"
+                        EblanUIBackground.removeAllFiles()
+                        if let destination = EblanUIBackground.videoDestinationUrl(ext: ext) {
+                            success = (try? FileManager.default.copyItem(at: url, to: destination)) != nil
+                        }
+                    }
+                    let succeeded = success
+                    DispatchQueue.main.async {
+                        if succeeded {
+                            NotificationCenter.default.post(name: EblanUIBackground.changedNotification, object: nil)
+                        }
+                        self?.statusLabel.text = succeeded ? "Видеофон установлен." : "Не удалось сохранить видео."
+                    }
+                }
+            }
+            return
         case .avatar, .uiBackground, .playerBackground, .bubble:
             guard provider.canLoadObject(ofClass: UIImage.self) else {
                 return
@@ -1043,7 +1100,13 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
                     case .uiBackground:
                         let scaled = EblanSettingsSectionController.scaledImage(image, maxSide: 1600.0, square: false)
                         if let url = EblanFeatures.uiBackgroundUrl(), let data = scaled.jpegData(compressionQuality: 0.85) {
+                            EblanUIBackground.removeVideoFiles()
                             success = (try? data.write(to: url, options: .atomic)) != nil
+                            if success {
+                                DispatchQueue.main.async {
+                                    NotificationCenter.default.post(name: EblanUIBackground.changedNotification, object: nil)
+                                }
+                            }
                         }
                     case .playerBackground:
                         let scaled = EblanSettingsSectionController.scaledImage(image, maxSide: 1600.0, square: false)
@@ -1055,7 +1118,7 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
                         }
                     case .bubble:
                         success = EblanFloatingBubbles.add(image: image)
-                    case .profileBackground:
+                    case .profileBackground, .uiBackgroundVideo:
                         break
                     }
                 }
@@ -1104,6 +1167,7 @@ enum EblanPickerPurpose {
     case profileBackground
     case avatar(Int64)
     case uiBackground
+    case uiBackgroundVideo
     case playerBackground
     case bubble
 }
