@@ -5,6 +5,9 @@ import Security
 import TelegramCore
 import Display
 import ChatMessageItemView
+import SwiftSignalKit
+import AccountContext
+import ChatPresentationInterfaceState
 
 /// EblanGramm v6 UI helpers (local-only). Self-destructing / TTL media is intentionally not handled.
 enum EblanV6UI {
@@ -301,7 +304,7 @@ enum EblanV6AIInput {
 
 /// EblanGramm v8: «Защита» — Grok drafts a reply defending the user against the selected message(s).
 enum EblanDefense {
-    static func line(for message: Message) -> String? {
+    static func line(for message: EngineRawMessage) -> String? {
         var text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty {
             let hasMedia = message.media.contains(where: { !($0 is TelegramMediaWebpage) })
@@ -331,7 +334,7 @@ enum EblanDefense {
         return nil
     }
     
-    static func run(messages: [Message], hostView: UIView?, chatController: ChatControllerImpl?) {
+    static func run(messages: [EngineRawMessage], hostView: UIView?, chatController: ChatControllerImpl?) {
         let sorted = messages.sorted(by: { $0.index < $1.index })
         var lines: [String] = []
         for message in sorted {
