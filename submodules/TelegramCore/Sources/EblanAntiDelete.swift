@@ -174,6 +174,7 @@ struct EblanAntiDeleteSnapshot {
     let authorTitle: String?
     let media: EblanAntiDeleteMediaSnapshot?
     let hasMedia: Bool
+    let canCopyToSaved: Bool
 }
 
 enum EblanAntiDelete {
@@ -218,6 +219,23 @@ enum EblanAntiDelete {
         return nil
     }
     
+    /// Only private 1-on-1 chats with real human users (no groups, channels, secret chats, bots, or Telegram 777000).
+    static func canCopyToSaved(peerId: PeerId, transaction: Transaction) -> Bool {
+        guard peerId.namespace == Namespaces.Peer.CloudUser else {
+            return false
+        }
+        if peerId.id._internalGetInt64Value() == 777000 {
+            return false
+        }
+        guard let user = transaction.getPeer(peerId) as? TelegramUser else {
+            return false
+        }
+        if user.botInfo != nil {
+            return false
+        }
+        return true
+    }
+    
     static func snapshot(message: Message, transaction: Transaction, mediaBox: MediaBox) -> EblanAntiDeleteSnapshot {
         let chatTitle = transaction.getPeer(message.id.peerId)?.debugDisplayTitle ?? ""
         var authorTitle: String?
@@ -225,7 +243,8 @@ enum EblanAntiDelete {
             authorTitle = author.debugDisplayTitle
         }
         let hasMedia = message.media.contains(where: { $0 is TelegramMediaImage || $0 is TelegramMediaFile })
-        return EblanAntiDeleteSnapshot(id: message.id, text: message.text, chatTitle: chatTitle, authorTitle: authorTitle, media: downloadedMedia(message: message, mediaBox: mediaBox), hasMedia: hasMedia)
+        let copyEligible = canCopyToSaved(peerId: message.id.peerId, transaction: transaction)
+        return EblanAntiDeleteSnapshot(id: message.id, text: message.text, chatTitle: chatTitle, authorTitle: authorTitle, media: downloadedMedia(message: message, mediaBox: mediaBox), hasMedia: hasMedia, canCopyToSaved: copyEligible)
     }
     
     static func sanitized(_ string: String) -> String {
@@ -298,10 +317,11 @@ enum EblanAntiDelete {
     
     /// After the transaction commits: copy to Saved Messages (at most `maxSavedCopiesPerBatch`).
     static func scheduleSavedCopies(_ snapshots: [EblanAntiDeleteSnapshot], mediaBox: MediaBox) {
-        if snapshots.isEmpty {
+        let eligible = snapshots.filter { $0.canCopyToSaved }
+        if eligible.isEmpty {
             return
         }
-        let batch = Array(snapshots.prefix(maxSavedCopiesPerBatch))
+        let batch = Array(eligible.prefix(maxSavedCopiesPerBatch))
         queue.async {
             guard let account = EblanAntiDeleteAccounts.shared.account(for: mediaBox) else {
                 return

@@ -481,7 +481,7 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
             
             self.saveDeletedToSavedSwitch.isOn = EblanFeatures.antiDeleteSaveToSaved
             self.saveDeletedToSavedSwitch.addTarget(self, action: #selector(self.saveDeletedToSavedChanged), for: .valueChanged)
-            stack.addArrangedSubview(self.makeSwitchRow(title: "Копировать удалённые в Избранное", subtitle: "До 5 сообщений за раз; скачанные фото и видео прикладываются", control: self.saveDeletedToSavedSwitch))
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Копировать удалённые в Избранное", subtitle: "Только из личных чатов (без групп, каналов и ботов); до 5 за раз", control: self.saveDeletedToSavedSwitch))
             stack.addArrangedSubview(self.note("Удалённые сообщения остаются в чате с пометкой «удалено», а скачанные медиа копируются в защищённую папку. Исчезающие и одноразовые медиа, чаты с автоудалением и секретные чаты не затрагиваются — они удаляются как обычно."))
             
             self.saveEditHistorySwitch.isOn = EblanFeatures.saveEditHistory
