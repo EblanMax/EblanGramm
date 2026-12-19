@@ -41,7 +41,7 @@ final class EblanSettingsViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         self.overrideUserInterfaceStyle = .dark
-        self.title = "EblanGramm"
+        self.title = "Eblangram"
         self.view.backgroundColor = UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1.0)
         self.navigationItem.leftBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "chevron.left"), style: .plain, target: self, action: #selector(self.donePressed))
         self.navigationController?.navigationBar.tintColor = .white
@@ -90,6 +90,7 @@ final class EblanSettingsViewController: UIViewController {
         
         stack.addArrangedSubview(self.makeHeroCard())
         stack.addArrangedSubview(self.makeMenuCard())
+        stack.addArrangedSubview(self.makeAuthorFooter())
         self.reloadBackground()
     }
     
@@ -117,6 +118,24 @@ final class EblanSettingsViewController: UIViewController {
         }
     }
     
+    private func makeAuthorFooter() -> UIView {
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
+        let button = UIButton(type: .system)
+        button.titleLabel?.numberOfLines = 0
+        button.titleLabel?.textAlignment = .center
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 13.0, weight: .medium)
+        button.setTitleColor(UIColor.white.withAlphaComponent(0.6), for: .normal)
+        button.setTitle("Eblangram \(version) · автор eblanmax\nhttps://t.me/EblanMax", for: .normal)
+        button.addTarget(self, action: #selector(self.authorLinkPressed), for: .touchUpInside)
+        return button
+    }
+    
+    @objc private func authorLinkPressed() {
+        if let url = URL(string: "https://t.me/EblanMax") {
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        }
+    }
+    
     private func makeHeroCard() -> UIView {
         let card = EblanGradientView()
         card.translatesAutoresizingMaskIntoConstraints = false
@@ -134,7 +153,7 @@ final class EblanSettingsViewController: UIViewController {
         
         let title = UILabel()
         title.translatesAutoresizingMaskIntoConstraints = false
-        title.text = "EblanGramm"
+        title.text = "Eblangram"
         title.font = UIFont.systemFont(ofSize: 24.0, weight: .bold)
         title.textColor = .white
         
@@ -502,7 +521,7 @@ final class EblanSettingsSectionController: UIViewController, UITextFieldDelegat
         case .appearance:
             self.premiumSwitch.isOn = EblanFeatures.premiumVisual
             self.premiumSwitch.addTarget(self, action: #selector(self.premiumChanged), for: .valueChanged)
-            stack.addArrangedSubview(self.makeSwitchRow(title: "Telegram Premium (визуально)", subtitle: "Только вид Premium на этом устройстве", control: self.premiumSwitch))
+            stack.addArrangedSubview(self.makeSwitchRow(title: "Eblangram Premium (визуально)", subtitle: "Только вид Premium на этом устройстве", control: self.premiumSwitch))
             
             stack.addArrangedSubview(self.makeHeader("Профиль"))
             self.configure(field: self.levelField, placeholder: "Уровень, например 50", keyboard: .numberPad, value: EblanProfileOverrides.level.map { String($0) })

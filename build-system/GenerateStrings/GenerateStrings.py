@@ -338,6 +338,48 @@ static _FormattedString * _Nonnull getFormatted{num_arguments}(_PresentationStri
 
 @end
 
+// EblanGramm: rebrand visible "Telegram" -> "Eblangram" (URL/handle-safe) and official info links -> t.me/EblanMax.
+// Applied once per language component, so lookups have zero extra cost.
+static NSString * _Nonnull ebRebrandValue(NSString * _Nonnull value) {
+    static NSArray<NSArray *> *rules = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSString *notBefore = @"(?<![@/.:A-Za-z0-9_-])";
+        NSString *notAfter = @"(?![A-Za-z0-9_]|[.](org|me|dog|com|ru|io|net)(?![A-Za-z]))";
+        NSArray<NSArray<NSString *> *> *specs = @[
+            @[@"https?://(www[.])?telegram[.]org(/[A-Za-z0-9_/#?=&%.~-]*[A-Za-z0-9_/#=~-])?", @"https://t.me/EblanMax"],
+            @[@"https?://(t|telegram)[.]me/(TelegramTips|telegram|TelegramNews|TelegramRu|tginfo|durov)(?![A-Za-z0-9_/])", @"https://t.me/EblanMax"],
+            @[[NSString stringWithFormat:@"%@(TELEGRAM|ТЕЛЕГРАМ[А-ЯЁ]*)%@", notBefore, notAfter], @"EBLANGRAM"],
+            @[[NSString stringWithFormat:@"%@(Telegram|Телеграм[а-яё]*)%@", notBefore, notAfter], @"Eblangram"]
+        ];
+        NSMutableArray<NSArray *> *built = [[NSMutableArray alloc] init];
+        for (NSArray<NSString *> *spec in specs) {
+            NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:spec[0] options:0 error:nil];
+            if (regex != nil) {
+                [built addObject:@[regex, spec[1]]];
+            }
+        }
+        rules = built;
+    });
+    if ([value rangeOfString:@"elegram"].location == NSNotFound && [value rangeOfString:@"ELEGRAM"].location == NSNotFound && [value rangeOfString:@"елеграм"].location == NSNotFound && [value rangeOfString:@"ЕЛЕГРАМ"].location == NSNotFound) {
+        return value;
+    }
+    NSString *result = value;
+    for (NSArray *rule in rules) {
+        NSRegularExpression *regex = rule[0];
+        result = [regex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, result.length) withTemplate:rule[1]];
+    }
+    return result;
+}
+
+static NSDictionary<NSString *, NSString *> * _Nonnull ebRebrandDict(NSDictionary<NSString *, NSString *> * _Nonnull dict) {
+    NSMutableDictionary<NSString *, NSString *> *result = [[NSMutableDictionary alloc] initWithCapacity:dict.count];
+    [dict enumerateKeysAndObjectsUsingBlock:^(NSString * _Nonnull key, NSString * _Nonnull obj, __unused BOOL * _Nonnull stop) {
+        result[key] = [obj isKindOfClass:[NSString class]] ? ebRebrandValue(obj) : obj;
+    }];
+    return result;
+}
+
 @implementation _PresentationStringsComponent
 
 - (instancetype _Nonnull)initWithLanguageCode:(NSString * _Nonnull)languageCode
@@ -349,7 +391,7 @@ static _FormattedString * _Nonnull getFormatted{num_arguments}(_PresentationStri
         _languageCode = languageCode;
         _localizedName = localizedName;
         _pluralizationRulesCode = pluralizationRulesCode;
-        _dict = dict;
+        _dict = ebRebrandDict(dict);
     }
     return self;
 }
