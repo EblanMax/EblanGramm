@@ -1017,7 +1017,7 @@ public final class AccountViewTracker {
                 }
             }
             if !addedMessageIds.isEmpty {
-                for (peerId, messageIds) in messagesIdsGroupedByPeerId(Set(addedMessageIds)) {
+                for (_, _) in messagesIdsGroupedByPeerId(Set(addedMessageIds)) {
                     let disposableId = self.nextSeenLiveLocationDisposableId
                     self.nextSeenLiveLocationDisposableId += 1
                     
