@@ -39,6 +39,12 @@ func mergedServerMessageUpdate(previous previousMessage: Message, updated messag
     var updatedMedia = message.media
     if let previousPaidContent = previousMessage.media.first(where: { $0 is TelegramMediaPaidContent }) as? TelegramMediaPaidContent, case .full = previousPaidContent.extendedMedia.first {
         updatedMedia = previousMessage.media
+    } else {
+        let previousHasMedia = previousMessage.media.contains(where: { $0 is TelegramMediaImage || $0 is TelegramMediaFile })
+        let updatedIsEmptyOrExpired = updatedMedia.isEmpty || updatedMedia.contains(where: { $0 is TelegramMediaExpiredContent || $0 is TelegramMediaAction })
+        if previousHasMedia && updatedIsEmptyOrExpired {
+            updatedMedia = previousMessage.media
+        }
     }
 
     return message.withUpdatedLocalTags(updatedLocalTags).withUpdatedFlags(updatedFlags).withUpdatedAttributes(updatedAttributes).withUpdatedMedia(updatedMedia)
