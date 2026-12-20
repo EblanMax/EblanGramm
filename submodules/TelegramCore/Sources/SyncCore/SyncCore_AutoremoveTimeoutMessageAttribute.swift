@@ -162,16 +162,7 @@ public extension Message {
         for attribute in self.attributes {
             if let attribute = attribute as? AutoremoveTimeoutMessageAttribute {
                 if attribute.timeout == viewOnceTimeout {
-                    return attribute.timeout
-                }
-                if let timeoutValue = timeout {
-                    timeout = min(timeoutValue, attribute.timeout)
-                } else {
-                    timeout = attribute.timeout
-                }
-            } else if let attribute = attribute as? AutoclearTimeoutMessageAttribute {
-                if attribute.timeout == viewOnceTimeout {
-                    return attribute.timeout
+                    continue
                 }
                 if let timeoutValue = timeout {
                     timeout = min(timeoutValue, attribute.timeout)
@@ -184,23 +175,6 @@ public extension Message {
     }
     
     var containsSecretMedia: Bool {
-        if !self.hasMediaViewTimer {
-            return false
-        }
-        
-        for media in self.media {
-            switch media {
-                case _ as TelegramMediaImage:
-                    return true
-                case let file as TelegramMediaFile:
-                    if file.isVideo || file.isAnimated || file.isVoice || file.isMusic {
-                        return true
-                    }
-                default:
-                    break
-            }
-        }
-        
         return false
     }
     
@@ -208,15 +182,6 @@ public extension Message {
     /// cloud chat's media timer (`AutoclearTimeoutMessageAttribute`), or an autoremove timer that `isMediaViewTimer`
     /// tells to be one.
     var hasMediaViewTimer: Bool {
-        for attribute in self.attributes {
-            if let attribute = attribute as? AutoremoveTimeoutMessageAttribute {
-                if isMediaViewTimer(timeout: attribute.timeout, countdownBeginTime: attribute.countdownBeginTime, media: self.media) {
-                    return true
-                }
-            } else if attribute is AutoclearTimeoutMessageAttribute {
-                return true
-            }
-        }
         return false
     }
     
