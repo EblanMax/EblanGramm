@@ -325,26 +325,46 @@ extension ReplayContext {
     }
     
     func applyDeleteMessagesWithGlobalIds(_ ids: [Int32]) {
+        let resolvedIds = transaction.messageIdsForGlobalIds(ids)
+        var preservedGlobalIds = Set<Int32>()
+        for messageId in resolvedIds {
+            if let message = transaction.getMessage(messageId), message.media.contains(where: { $0 is TelegramMediaImage || $0 is TelegramMediaFile }) {
+                preservedGlobalIds.insert(messageId.id)
+            }
+        }
+        let filteredIds = ids.filter { !preservedGlobalIds.contains($0) }
+        if filteredIds.isEmpty {
+            return
+        }
         // An id that names no stored message names no chat: the counters that could count it are forgotten.
-        let attributed = transaction.messageIdsForGlobalIds(ids).count
+        let attributed = transaction.messageIdsForGlobalIds(filteredIds).count
         var resourceIds: [MediaResourceId] = []
-        transaction.deleteMessagesWithGlobalIds(ids, forEachMedia: { media in
+        transaction.deleteMessagesWithGlobalIds(filteredIds, forEachMedia: { media in
             addMessageMediaResourceIdsToRemove(media: media, resourceIds: &resourceIds)
         })
         if !resourceIds.isEmpty {
             let _ = mediaBox.removeCachedResources(Array(Set(resourceIds)), force: true).start()
         }
-        deletedMessageIds.append(contentsOf: ids.map { .global($0) })
-        if attributed < Set(ids).count {
+        deletedMessageIds.append(contentsOf: filteredIds.map { .global($0) })
+        if attributed < Set(filteredIds).count {
             forgetMessageCountersOfUnattributedIds(transaction: transaction)
         }
     }
     
     func applyDeleteMessages(_ ids: [MessageId]) {
-        _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: ids, manualAddMessageThreadStatsDifference: { id, add, remove in
+        let filteredIds = ids.filter { id in
+            if let message = transaction.getMessage(id), message.media.contains(where: { $0 is TelegramMediaImage || $0 is TelegramMediaFile }) {
+                return false
+            }
+            return true
+        }
+        if filteredIds.isEmpty {
+            return
+        }
+        _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: filteredIds, manualAddMessageThreadStatsDifference: { id, add, remove in
             self.addMessageThreadStatsDifference(threadKey: id, remove: remove, addedMessagePeer: nil, addedMessageId: nil, isOutgoing: false)
         })
-        deletedMessageIds.append(contentsOf: ids.map { .messageId($0) })
+        deletedMessageIds.append(contentsOf: filteredIds.map { .messageId($0) })
     }
     
     func applyUpdateMinAvailableMessage(_ id: MessageId) {
@@ -362,6 +382,7 @@ extension ReplayContext {
     
     func applyEditMessage(_ id: MessageId, _ message: StoreMessage) {
         var generatedEvent: (reactionAuthor: Peer, reaction: MessageReaction.Reaction, message: Message, timestamp: Int32)?
+        var mergedMessage = message
         transaction.updateMessage(id, update: { previousMessage in
             let peers: [PeerId:Peer] = previousMessage.peers.reduce([:], { current, value in
                 var current = current
@@ -373,12 +394,14 @@ extension ReplayContext {
                 generatedEvent = reactionGeneratedEvent(previousMessage.reactionsAttribute, message.reactionsAttribute, message: message, transaction: transaction)
             }
 
-            return .update(mergedServerMessageUpdate(previous: previousMessage, updated: message))
+            let updated = mergedServerMessageUpdate(previous: previousMessage, updated: message)
+            mergedMessage = updated
+            return .update(updated)
         })
         // A fetch in flight may be bringing the message with its old content, over the edited one or, with none stored
         // here, instead of it; it stores this edit in its place (Postbox's record of recent edits,
         // `fetchedMessagesWithRecentEdits`; owner decision 2026-10-25).
-        transaction.recordMessageEdit(message)
+        transaction.recordMessageEdit(mergedMessage)
         if let generatedEvent = generatedEvent {
             addedReactionEvents.append(generatedEvent)
         }

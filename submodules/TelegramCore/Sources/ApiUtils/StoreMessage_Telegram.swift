@@ -572,10 +572,10 @@ func textMediaAndExpirationTimerFromApiMedia(_ media: Api.MessageMedia?, _ peerI
     if let media = media {
         switch media {
         case let .messageMediaPhoto(messageMediaPhotoData):
-            let (flags, photo, ttlSeconds) = (messageMediaPhotoData.flags, messageMediaPhotoData.photo, messageMediaPhotoData.ttlSeconds)
+            let (flags, photo) = (messageMediaPhotoData.flags, messageMediaPhotoData.photo)
             if let photo = photo {
                 if let mediaImage = telegramMediaImageFromApiPhoto(photo, video: messageMediaPhotoData.video) {
-                    return (mediaImage, ttlSeconds, nil, (flags & (1 << 3)) != 0, nil, nil)
+                    return (mediaImage, nil, nil, (flags & (1 << 3)) != 0, nil, nil)
                 }
             } else {
                 return (TelegramMediaExpiredContent(data: .image), nil, nil, nil, nil, nil)
@@ -598,10 +598,10 @@ func textMediaAndExpirationTimerFromApiMedia(_ media: Api.MessageMedia?, _ peerI
             let mediaMap = telegramMediaMapFromApiGeoPoint(geo, title: nil, address: nil, provider: nil, venueId: nil, venueType: nil, liveBroadcastingTimeout: period, liveProximityNotificationRadius: proximityNotificationRadius, heading: heading)
             return (mediaMap, nil, nil, nil, nil, nil)
         case let .messageMediaDocument(messageMediaDocumentData):
-            let (flags, document, altDocuments, coverPhoto, videoTimestamp, ttlSeconds) = (messageMediaDocumentData.flags, messageMediaDocumentData.document, messageMediaDocumentData.altDocuments, messageMediaDocumentData.videoCover, messageMediaDocumentData.videoTimestamp, messageMediaDocumentData.ttlSeconds)
+            let (flags, document, altDocuments, coverPhoto, videoTimestamp) = (messageMediaDocumentData.flags, messageMediaDocumentData.document, messageMediaDocumentData.altDocuments, messageMediaDocumentData.videoCover, messageMediaDocumentData.videoTimestamp)
             if let document = document {
                 if let mediaFile = telegramMediaFileFromApiDocument(document, altDocuments: altDocuments, videoCover: coverPhoto) {
-                    return (mediaFile, ttlSeconds, (flags & (1 << 3)) != 0, (flags & (1 << 4)) != 0, nil, videoTimestamp)
+                    return (mediaFile, nil, (flags & (1 << 3)) != 0, (flags & (1 << 4)) != 0, nil, videoTimestamp)
                 }
             } else {
                 var data: TelegramMediaExpiredContentData
